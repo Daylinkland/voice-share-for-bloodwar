@@ -458,6 +458,12 @@ def main():
                     if choice == "0":
                         if bloodwar_input:
                             bloodwar_input.restore()
+                        if mixer:
+                            try:
+                                mixer.stop(shutdown=True)
+                            finally:
+                                mixer.close()
+                                mixer = None
                         print("Sharing stopped.")
                     else:
                         voice, desktop, app_monitor, label = modes[choice]

@@ -1,35 +1,36 @@
-VOICE SHARE FOR BLOODWAR
+VOICE SHARE FOR BLOODWAR V2
 
-FIRST TIME
-1. Extract the entire ZIP and open Voice Share for Bloodwar Setup.exe.
-2. If prompted, approve the official VB-Audio driver installation, choose
-   Install in its window and restart Windows.
-3. Open Bloodwar, then open Voice Share for Bloodwar from your desktop.
-4. Press Enter to share voice and desktop sound.
+IF WINDOWS AUDIO WENT SILENT
+Exit Voice Share with Q, then Enter. Run RESTORE WINDOWS AUDIO.cmd
+from this extracted ZIP. If prompted, select your regular device by number.
+If just one app is silent, set its output to Default under Windows Settings,
+System, Sound, Volume mixer. To choose speakers or headphones directly, open
+Settings, System, Sound, and select them under Output.
+
+SETUP
+Run Voice Share for Bloodwar Setup.exe. If you do not already have
+Voicemeeter Standard, get it from https://vb-audio.com/Voicemeeter/.
+After installing the driver and restarting, check that Windows still plays
+through your normal speakers or headphones before opening Voice Share.
 
 IN THE CALL
-Press Alt+V in Bloodwar, wait a second, then press Alt+V again so Bloodwar
-reopens its microphone. If it still uses the old mic, rejoin the call once.
+Open Bloodwar, then Voice Share for Bloodwar from your desktop.
+Press Enter to share voice and desktop. In Bloodwar, press Alt+V, wait
+a second, and press Alt+V again. If the mic did not refresh, rejoin the call.
 
-In the Voice Share window, type a number and press Enter.
 1 Voice only
 2 Desktop audio only
 3 Voice and desktop audio
 4 Selected app audio only
 5 Voice and selected app audio
-0 Stop and restore Bloodwar's previous microphone
-Q Stop and quit
+0 Stop and release the mixer
+Q Quit
+Type your choice, then press Enter.
 
-Desktop audio includes NVDA speech and incoming chat. To share only the
-video and your voice, choose mode 5. While the video plays, go to Windows
-Settings > System > Sound > Volume mixer. Set the media app's output to
-Voicemeeter Input. Put it back on Default before quitting Voice Share.
+Desktop sharing includes screen-reader speech and incoming chat. In mode
+5, route only the media app to Voicemeeter Input in Windows Volume mixer.
+Set it back to Default before quitting Voice Share.
 
-Quit with Q after use. If the window was forcibly closed and Bloodwar's
-mic stays silent, reopen Voice Share while Bloodwar is running, select
-a mode, then press Q. After switching headsets, choose your mode again.
-
-Requires 64-bit Windows 11 on an Intel or AMD PC. No Python install needed.
-Voicemeeter Standard 1.1.3.4 comes from VB-Audio, www.voicemeeter.com.
-Voicemeeter is donationware. Contributions are welcome.
+Requires Windows 11 on a 64-bit Intel or AMD PC. Voicemeeter is donationware.
+Its publisher is VB-Audio, www.voicemeeter.com. Contributions are welcome.
 
