@@ -1,0 +1,1107 @@
+================================================================================
+VOICE SHARE FOR BLOODWAR - ALL SOURCE CODE IN ONE TEXT FILE
+================================================================================
+Repository: https://github.com/Daylinkland/voice-share-for-bloodwar
+This one text file holds the complete source code of Voice Share for Bloodwar.
+
+It is written for an AI reader and for people who want to read the code.
+Every part starts with a banner. The banner gives the part number, the file
+name, the file type, and what the file does. Each part sits between a BEGIN
+line and an END line. The code between those lines is the exact file content.
+The file 'Voice Share for Bloodwar.zip' is not in this text file. It is a
+
+binary release package with the built setup program, not source code.
+Parts in this file:
+
+  PART 1  voice_share.py         - main audio program (Python)
+  PART 2  setup_voice_share.py   - setup and start program (Python)
+  PART 3  build.py               - build script (Python)
+  PART 4  VoiceShare.spec        - PyInstaller build settings (Python spec)
+  PART 5  README.md              - project guide and build steps (Markdown)
+  PART 6  QUICK START.txt        - short user instructions (text)
+  PART 7  LICENSE                - MIT licence for this project (text)
+  PART 8  PortAudio-LICENSE.txt  - PortAudio licence text (text)
+
+================================================================================
+
+
+################################################################################
+PART 1: voice_share.py
+File: voice_share.py
+Purpose: Main audio program. Finds audio devices, sets the Bloodwar microphone, routes sound through VoiceMeeter, and copies desktop audio with WASAPI.
+################################################################################
+----- BEGIN FILE: voice_share.py -----
+"""Voice and playback sharing for Bloodwar on Windows 11."""
+import argparse
+from array import array
+import winreg
+import ctypes as c
+from ctypes import wintypes as w
+import os
+from pathlib import Path
+import struct
+import subprocess
+from threading import Event, Thread
+from time import monotonic, sleep
+from uuid import UUID
+
+INSTALL = Path(os.environ["ProgramFiles(x86)"]) / "VB" / "Voicemeeter"
+P = c.c_void_p
+U = c.c_uint
+I = c.c_int
+F = c.c_float
+Q = c.c_int64
+OLE = c.windll.ole32
+
+
+def guid(value):
+    return (c.c_byte * 16).from_buffer_copy(UUID(value).bytes_le)
+
+
+def check(result, operation):
+    if result < 0:
+        raise OSError(f"{operation} failed (0x{result & 0xffffffff:08X}).")
+
+
+def com(obj, slot, types, *values):
+    table = c.cast(obj, c.POINTER(c.POINTER(P))).contents
+    return c.WINFUNCTYPE(c.c_long, P, *types)(table[slot])(obj, *values)
+
+
+def call(obj, slot, types, *values):
+    check(com(obj, slot, types, *values), "Windows audio")
+
+
+def instance(class_id, interface_id):
+    obj = P()
+    check(OLE.CoCreateInstance(c.byref(guid(class_id)), None, 23,
+                               c.byref(guid(interface_id)), c.byref(obj)), "Windows audio")
+    return obj
+
+
+def enumerator():
+    return instance("BCDE0395-E52F-467C-8E3D-C4579291692E", "A95664D2-9614-4F35-A746-DE8DB63617E6")
+
+
+def device_id(device):
+    value = P()
+    call(device, 5, [c.POINTER(P)], c.byref(value))
+    try:
+        return c.wstring_at(value)
+    finally:
+        OLE.CoTaskMemFree(value)
+
+
+def default_device(devices, flow=0, role=1):
+    device = P()
+    result = com(devices, 4, [I, I, c.POINTER(P)], flow, role, c.byref(device))
+    if result & 0xffffffff == 0x80070490:
+        return P()
+    check(result, "Find Windows default audio device")
+    return device
+
+
+def find_device(devices, endpoint):
+    device = P()
+    call(devices, 5, [w.LPCWSTR, c.POINTER(P)], endpoint, c.byref(device))
+    return device
+
+
+def property_value(device, flow, property_key):
+    kind = ("Render", "Capture")[flow]
+    endpoint_key = device_id(device).rsplit(".", 1)[-1]
+    base = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio"
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, "\\".join((base, kind, endpoint_key, "Properties"))) as key:
+        try:
+            return winreg.QueryValueEx(key, property_key)[0]
+        except FileNotFoundError:
+            return ""
+
+
+def is_voicemeeter(device, flow):
+    name = property_value(device, flow, "{a45c254e-df1c-4efd-8020-67d146a850e0},2")
+    driver = property_value(device, flow, "{b3f8fa53-0004-438e-9003-51a46e139bfc},6")
+    return "voicemeeter" in f"{name} {driver}".casefold()
+
+
+def active_devices(devices, flow):
+    collection = P()
+    call(devices, 3, [I, U, c.POINTER(P)], flow, 1, c.byref(collection))
+    try:
+        count = U()
+        call(collection, 3, [c.POINTER(U)], c.byref(count))
+        for index in range(count.value):
+            device = P()
+            call(collection, 4, [U, c.POINTER(P)], index, c.byref(device))
+            try:
+                yield device
+            finally:
+                com(device, 2, [])
+    finally:
+        com(collection, 2, [])
+
+
+def virtual_microphone_path():
+    devices = enumerator()
+    try:
+        for device in active_devices(devices, 1):
+            endpoint_label = property_value(device, 1, "{a45c254e-df1c-4efd-8020-67d146a850e0},2")
+            if endpoint_label.casefold() in ("voicemeeter out b1", "voicemeeter output"):
+                return "\\\\?\\SWD#MMDEVAPI#" + device_id(device) + "#{2eef81be-33fa-4800-9670-1cd474972c3f}"
+    finally:
+        com(devices, 2, [])
+    raise OSError("Voicemeeter's virtual microphone is unavailable. If you just installed it, restart Windows.")
+
+
+def wasapi():
+    import sounddevice as sd
+
+    host = next((item for item in sd.query_hostapis() if item["name"] == "Windows WASAPI"), None)
+    if not host:
+        raise OSError("Windows WASAPI is unavailable.")
+    return sd, host
+
+
+def normal_audio_name(flow):
+    sd, host = wasapi()
+    index = host["default_input_device" if flow else "default_output_device"]
+    if index < 0:
+        raise OSError("Windows does not have a default " + ("microphone." if flow else "playback device."))
+    name = sd.query_devices(index)["name"]
+    if "voicemeeter" in name.casefold():
+        raise OSError("Select your regular microphone and playback device in Windows Sound settings first.")
+    return name
+
+
+RUNTIME = c.windll.combase
+RUNTIME.WindowsGetStringRawBuffer.restype = w.LPCWSTR
+
+
+def bloodwar_pid():
+    command = (
+        "Get-Process -Name bloodwar -ErrorAction SilentlyContinue | "
+        "Select-Object -ExpandProperty Id"
+    )
+    result = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+        capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=8,
+    )
+    pids = result.stdout.split()
+    if len(pids) != 1 or not pids[0].isdigit():
+        raise OSError("Open Bloodwar first, then start Voice Share for Bloodwar.")
+    return int(pids[0])
+
+
+def make_hstring(value):
+    handle = P()
+    if value:
+        check(RUNTIME.WindowsCreateString(w.LPCWSTR(value), len(value), c.byref(handle)), "Prepare Windows audio setting")
+    return handle
+
+
+class BloodwarInput:
+    """Change only Bloodwar's recording-device preference in Windows Volume mixer."""
+    def __init__(self, pid):
+        self.pid = pid
+        self.virtual_path = virtual_microphone_path()
+        class_name = make_hstring("Windows.Media.Internal.AudioPolicyConfig")
+        self.factory = P()
+        iid = guid("ab3d4648-e242-459f-b02f-541c70306324")
+        try:
+            check(RUNTIME.RoGetActivationFactory(class_name, c.byref(iid), c.byref(self.factory)),
+                  "Open Windows app audio settings")
+        finally:
+            RUNTIME.WindowsDeleteString(class_name)
+        self.saved = None
+
+    def get(self, role):
+        value = P()
+        result = com(self.factory, 26, [U, I, I, c.POINTER(P)], self.pid, 1, role, c.byref(value))
+        try:
+            if result & 0xffffffff == 0x80070490:
+                return None
+            check(result, "Read Bloodwar's microphone setting")
+            return RUNTIME.WindowsGetStringRawBuffer(value, None) or None
+        finally:
+            RUNTIME.WindowsDeleteString(value)
+
+    def set(self, role, value):
+        handle = make_hstring(value)
+        try:
+            result = com(self.factory, 25, [U, I, I, P], self.pid, 1, role, handle)
+            check(result, "Set Bloodwar's microphone")
+        finally:
+            RUNTIME.WindowsDeleteString(handle)
+
+    def enable(self):
+        if self.saved is not None:
+            return False
+        previous = [self.get(role) for role in range(3)]
+        self.saved = [None if value == self.virtual_path else value for value in previous]
+        try:
+            for role in range(3):
+                self.set(role, self.virtual_path)
+            if any(self.get(role) != self.virtual_path for role in range(3)):
+                raise OSError("Windows did not confirm the Bloodwar microphone setting.")
+        except OSError:
+            self.restore()
+            raise
+        return True
+
+    def restore(self):
+        if self.saved is not None:
+            for role, value in enumerate(self.saved):
+                if self.get(role) == self.virtual_path:
+                    self.set(role, value)
+            self.saved = None
+
+    def close(self):
+        try:
+            self.restore()
+        finally:
+            com(self.factory, 2, [])
+
+
+
+class Mixer:
+    def __init__(self, start=False):
+        self.dll = c.WinDLL(str(INSTALL / "VoicemeeterRemote64.dll"))
+        result = self.dll.VBVMR_Login()
+        check(result, "Connect to Voicemeeter")
+        self.running = result == 0
+        self.started_here = False
+        try:
+            if not self.running and start:
+                startup = subprocess.STARTUPINFO()
+                startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+                startup.wShowWindow = 0
+                self.process = subprocess.Popen([str(INSTALL / "voicemeeter_x64.exe")],
+                                 cwd=INSTALL, startupinfo=startup,
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+                deadline = monotonic() + 12
+                while self.dll.VBVMR_IsParametersDirty() < 0:
+                    if monotonic() >= deadline:
+                        raise OSError("Voicemeeter did not start.")
+                    sleep(0.1)
+                self.running = True
+                self.started_here = True
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        self.dll.VBVMR_Logout()
+
+    def get(self, parameter):
+        self.dll.VBVMR_IsParametersDirty()
+        value = F()
+        check(self.dll.VBVMR_GetParameterFloat(parameter.encode(), c.byref(value)), parameter)
+        return value.value
+
+    def apply(self, parameters):
+        script = "".join(f"{name}={value};\n" for name, value in parameters.items())
+        result = self.dll.VBVMR_SetParameters(script.encode("ascii"))
+        if result != 0:
+            raise OSError(f"Voicemeeter rejected its routing settings ({result}).")
+
+    def set_mme_device(self, flow, parameter):
+        name = normal_audio_name(flow)
+        # Windows MME names are capped at 31 UTF-16 units.
+        label = name.encode("utf-16-le")[:62].decode("utf-16-le", errors="ignore")
+        direction = ("Output", "Input")[flow]
+        count = getattr(self.dll, f"VBVMR_{direction}_GetDeviceNumber")()
+        describe = getattr(self.dll, f"VBVMR_{direction}_GetDeviceDescW")
+        matches = []
+        for index in range(count):
+            kind, candidate, hardware = I(), c.create_unicode_buffer(512), c.create_unicode_buffer(512)
+            if describe(index, c.byref(kind), candidate, hardware) == 0 and kind.value == 1:
+                if candidate.value.casefold() in (name.casefold(), label.casefold()):
+                    matches.append(candidate.value)
+        if len(matches) != 1:
+            raise OSError(f"Voicemeeter could not uniquely match the Windows audio device {name}.")
+        check(self.dll.VBVMR_SetParameterStringW(parameter.encode("ascii"), w.LPCWSTR(matches[0])), parameter)
+
+    def route(self, voice, desktop, app_monitor=False):
+        self.stop()
+        self.set_mme_device(0, "Bus[0].device.mme")
+        if voice:
+            self.set_mme_device(1, "Strip[0].device.mme")
+        sleep(0.5)
+        self.apply({
+            "Strip[0].A1": 0, "Strip[0].B1": int(voice), "Strip[0].Mute": 0,
+            "Strip[1].A1": 0, "Strip[1].B1": 0,
+            "Strip[2].A1": int(app_monitor), "Strip[2].B1": int(desktop), "Strip[2].Mute": 0,
+            "Bus[0].Mute": 0, "Bus[1].Mute": 0,
+        })
+        deadline = monotonic() + 3
+        while ((self.get("Strip[0].B1"), self.get("Strip[2].B1")) != (voice, desktop)
+               or not self.get("Bus[0].device.sr")
+               or (voice and not self.get("Strip[0].device.sr"))):
+            if monotonic() >= deadline:
+                raise OSError("Voicemeeter did not confirm the selected sharing mode.")
+            sleep(0.05)
+
+    def stop(self, shutdown=False):
+        if self.running:
+            self.apply({"Strip[0].B1": 0, "Strip[1].B1": 0, "Strip[2].B1": 0})
+            deadline = monotonic() + 2
+            while any(self.get(f"Strip[{index}].B1") for index in range(3)):
+                if monotonic() >= deadline:
+                    raise OSError("Voicemeeter did not confirm that sharing stopped.")
+                sleep(0.05)
+            if shutdown and self.started_here:
+                self.apply({"Command.Shutdown": 1})
+                self.process.wait(timeout=10)
+
+
+class Loopback:
+    """Copy the physical playback stream into Voicemeeter using shared WASAPI."""
+    def __init__(self):
+        self.ready = Event()
+        self.stop = Event()
+        self.error = None
+        self.thread = Thread(target=self.run, daemon=True)
+
+    def start(self):
+        self.thread.start()
+        if not self.ready.wait(8) or self.error:
+            self.close()
+            raise OSError(self.error or "Desktop capture did not start.")
+
+    def close(self):
+        self.stop.set()
+        self.thread.join(5)
+
+    def run(self):
+        initialized = False
+        client, capture, device, devices = P(), P(), P(), P()
+        audio_started = False
+        fmt = P()
+        try:
+            check(OLE.CoInitialize(None), "Initialize desktop capture")
+            initialized = True
+            sd, host = wasapi()
+
+            devices = enumerator()
+            device = default_device(devices)
+            if not device or is_voicemeeter(device, 0):
+                raise OSError("Desktop sharing needs your regular playback device as Windows output.")
+            interface = guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2")
+            call(device, 3, [P, U, P, c.POINTER(P)], c.byref(interface), 23, None, c.byref(client))
+            call(client, 8, [c.POINTER(P)], c.byref(fmt))
+            tag, channels, rate, _, block, bits, _ = struct.unpack(
+                "<HHIIHHH", c.string_at(fmt, 18))
+            if tag == 0xfffe:
+                tag = U.from_address(fmt.value + 24).value
+            if (tag, bits) not in ((3, 32), (1, 16), (1, 32)) or block != channels * (bits // 8):
+                raise OSError(f"Unsupported Windows playback format ({channels} channels, {bits} bit).")
+            call(client, 3, [I, U, Q, Q, P, P], 0, 0x20000, 1_000_000, 0, fmt, None)
+            iid = guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317")
+            call(client, 14, [P, c.POINTER(P)], c.byref(iid), c.byref(capture))
+            outputs = [index for index in host["devices"]
+                       if sd.query_devices(index)["name"].casefold().startswith("voicemeeter input (")]
+            if len(outputs) != 1:
+                raise OSError("Could not find the Voicemeeter desktop input.")
+            with sd.RawOutputStream(device=outputs[0], channels=2, samplerate=rate, dtype="float32",
+                                    extra_settings=sd.WasapiSettings(auto_convert=True)) as stream:
+                call(client, 10, [])
+                audio_started = True
+                self.ready.set()
+                frames = U()
+                packet = P()
+                flags = U()
+                while not self.stop.is_set():
+                    call(capture, 5, [c.POINTER(U)], c.byref(frames))
+                    if not frames.value:
+                        self.stop.wait(0.005)
+                        continue
+                    call(capture, 3, [c.POINTER(P), c.POINTER(U), c.POINTER(U), P, P],
+                         c.byref(packet), c.byref(frames), c.byref(flags), None, None)
+                    size = frames.value * block
+                    data = bytes(size) if flags.value & 2 else c.string_at(packet, size)
+                    call(capture, 4, [U], frames)
+                    stream.write(stereo_samples(data, tag, bits, channels))
+        except Exception as error:
+            self.error = str(error)
+            if self.ready.is_set():
+                print(f"\nDesktop sharing stopped: {error}", flush=True)
+        finally:
+            self.ready.set()
+            if audio_started:
+                com(client, 11, [])
+            if fmt:
+                OLE.CoTaskMemFree(fmt)
+            for resource in (capture, client, device, devices):
+                if resource:
+                    com(resource, 2, [])
+            if initialized:
+                OLE.CoUninitialize()
+
+
+def stereo_samples(data, tag, bits, channels):
+    if tag == 3 and channels == 2:
+        return data
+    samples = array("f" if tag == 3 else ("h" if bits == 16 else "i"))
+    samples.frombytes(data)
+    scale = 1.0 if tag == 3 else 2 ** (1 - bits)
+    stereo = array("f")
+    right = int(channels > 1)
+    for index in range(0, len(samples), channels):
+        stereo.append(samples[index] * scale)
+        stereo.append(samples[index + right] * scale)
+    return stereo.tobytes()
+
+
+def main():
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateMutexW.restype = w.HANDLE
+    lock = kernel.CreateMutexW(None, False, "Local\\VoiceShareMixerControls")
+    if not lock:
+        raise OSError("Could not open the Voice Share session lock.")
+    if c.get_last_error() == 183:
+        raise OSError("Voice Share is already open. Alt+Tab back to its window.")
+    mixer = None
+    relay = None
+    bloodwar_input = BloodwarInput(bloodwar_pid())
+    modes = {
+        "1": (True, False, False, "Voice only"),
+        "2": (False, True, False, "Desktop audio only"),
+        "3": (True, True, False, "Voice and desktop audio"),
+        "4": (False, True, True, "Selected app audio only"),
+        "5": (True, True, True, "Voice and selected app audio"),
+    }
+    print("Voice Share for Bloodwar.")
+    print("Press Enter to share voice and desktop audio, including screen reader speech and call playback.")
+    print("1 Voice only. 2 Desktop only. 3 Voice and desktop.")
+    print("4 Selected app only. 5 Voice and selected app. 0 Stop. Q Quit.")
+    choice = None
+    try:
+        while True:
+            if not choice:
+                choice = input("Choose a mode, then press Enter: ").strip().lower() or "3"
+            if choice == "q":
+                break
+            if choice == "0" or choice in modes:
+                try:
+                    if mixer:
+                        mixer.stop()
+                    if relay:
+                        relay.close()
+                        relay = None
+                    if choice == "0":
+                        if bloodwar_input:
+                            bloodwar_input.restore()
+                        print("Sharing stopped.")
+                    else:
+                        voice, desktop, app_monitor, label = modes[choice]
+                        if not mixer:
+                            candidate = Mixer(start=True)
+                            if not candidate.started_here:
+                                candidate.close()
+                                raise OSError("Voicemeeter is already open. Close it before starting Voice Share.")
+                            mixer = candidate
+                        if desktop and not app_monitor:
+                            relay = Loopback()
+                            relay.start()
+                        mixer.route(voice, desktop, app_monitor)
+                        if bloodwar_input.enable():
+                            print("In Bloodwar, press Alt+V, wait a second, then press Alt+V again to refresh the microphone.")
+                        print(f"{label} selected.")
+                except (OSError, ValueError) as error:
+                    if bloodwar_input:
+                        bloodwar_input.restore()
+                    if relay:
+                        relay.close()
+                        relay = None
+                    if mixer:
+                        try:
+                            mixer.stop(shutdown=True)
+                        finally:
+                            mixer.close()
+                            mixer = None
+                    print(f"Sharing stopped: {error}")
+            else:
+                print("Choose 1 through 5, 0, or Q.")
+            choice = None
+    except (EOFError, KeyboardInterrupt):
+        pass
+    finally:
+        try:
+            if bloodwar_input:
+                bloodwar_input.close()
+        finally:
+            if relay:
+                relay.close()
+            if mixer:
+                try:
+                    mixer.stop(shutdown=True)
+                finally:
+                    mixer.close()
+
+
+
+----- END FILE: voice_share.py -----
+
+
+################################################################################
+PART 2: setup_voice_share.py
+File: setup_voice_share.py
+Purpose: Setup and start program. Installs the VB-Audio driver on first run, makes shortcuts, checks devices, and starts the sharing window.
+################################################################################
+----- BEGIN FILE: setup_voice_share.py -----
+"""Per-user setup and console entry point for Voice Share for Bloodwar."""
+import argparse
+import ctypes as c
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+import voice_share as audio
+
+TITLE = "Voice Share for Bloodwar"
+APP_DIR = Path(os.environ["LOCALAPPDATA"]) / "Voice Share for Bloodwar"
+APP_EXE = APP_DIR / f"{TITLE}.exe"
+AUDIO_BACKUP = APP_DIR / "before-driver-install.json"
+DRIVER_ZIP = "VoicemeeterSetup_v1134.zip"
+DRIVER_FILE = "voicemeetersetup.exe"
+DRIVER_SHA256 = "c154a316d21b743c168de9a70c9cf00619243c459b93014069e45f36c238cb87"
+
+
+def resource(name):
+    return Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / name
+
+
+def powershell(script, env=None):
+    return subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+        env=env, text=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
+        timeout=300, check=True,
+    )
+
+
+def default_endpoints():
+    devices = audio.enumerator()
+    try:
+        defaults = []
+        for flow in range(2):
+            for role in range(3):
+                device = audio.default_device(devices, flow, role)
+                if device:
+                    try:
+                        defaults.append([flow, role, audio.device_id(device)])
+                    finally:
+                        audio.com(device, 2, [])
+        return defaults
+    finally:
+        audio.com(devices, 2, [])
+
+
+def restore_setup_defaults(consume=False):
+    if not AUDIO_BACKUP.is_file():
+        return
+    original = json.loads(AUDIO_BACKUP.read_text(encoding="utf-8"))
+    devices = audio.enumerator()
+    all_available = True
+    policy = audio.instance("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9", "F8679F50-850A-41CF-9C72-430F290290C8")
+    try:
+        for flow, role, endpoint in original:
+            device = audio.default_device(devices, flow, role)
+            if not device:
+                continue
+            try:
+                if audio.device_id(device) == endpoint or not audio.is_voicemeeter(device, flow):
+                    continue
+                try:
+                    saved = audio.find_device(devices, endpoint)
+                except OSError:
+                    all_available = False
+                    print("A previous Windows sound device is missing. Reconnect it before reopening Voice Share.")
+                    continue
+                try:
+                    state = audio.U()
+                    audio.call(saved, 6, [c.POINTER(audio.U)], c.byref(state))
+                    if state.value == 1:
+                        audio.call(policy, 13, [audio.w.LPCWSTR, audio.I], endpoint, role)
+                    else:
+                        all_available = False
+                        print("A previous sound device is disconnected. Reconnect it and rerun Voice Share.")
+                finally:
+                    audio.com(saved, 2, [])
+            finally:
+                audio.com(device, 2, [])
+    finally:
+        audio.com(policy, 2, [])
+        audio.com(devices, 2, [])
+    if consume and all_available:
+        AUDIO_BACKUP.unlink()
+
+
+def unpack_driver(destination):
+    with zipfile.ZipFile(resource(DRIVER_ZIP)) as archive:
+        with archive.open(DRIVER_FILE) as source, destination.open("wb") as target:
+            shutil.copyfileobj(source, target)
+    if hashlib.sha256(destination.read_bytes()).hexdigest() != DRIVER_SHA256:
+        raise OSError("The bundled Voicemeeter installer did not pass its file integrity check.")
+
+
+def install_driver():
+    print("The driver comes from VB-Audio, https://www.voicemeeter.com.")
+    print("Voicemeeter is donationware. Contributions are welcome.")
+    print("Choose Install in the VB-Audio setup window. Windows will ask for administrator approval.")
+    print("After setup finishes, restart Windows when you are ready.")
+    if input("Press Enter to open VB-Audio setup, or type Q and press Enter to cancel: ").strip():
+        return False
+    AUDIO_BACKUP.write_text(json.dumps(default_endpoints()), encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="VoiceShare-Driver-") as temporary:
+        installer = Path(temporary) / DRIVER_FILE
+        unpack_driver(installer)
+        env = os.environ.copy()
+        env["VOICE_SHARE_DRIVER_SETUP"] = str(installer)
+        try:
+            powershell(r"""
+$ErrorActionPreference = 'Stop'
+$installer = $env:VOICE_SHARE_DRIVER_SETUP
+$startup = [Environment]::GetFolderPath('Startup')
+$startupLinks = @(Get-ChildItem -LiteralPath $startup -Filter '*.lnk' | Select-Object -ExpandProperty FullName)
+try {
+    $driver = Start-Process -FilePath $installer -Verb RunAs -PassThru -Wait
+    if ($driver.ExitCode -ne 0 -and $driver.ExitCode -ne 3010) { exit $driver.ExitCode }
+} finally {
+    $shell = New-Object -ComObject WScript.Shell
+    Get-ChildItem -LiteralPath $startup -Filter '*.lnk' | Where-Object { $_.FullName -notin $startupLinks } | ForEach-Object {
+        $link = $shell.CreateShortcut($_.FullName)
+        if ($link.TargetPath -match '\\VB\\Voicemeeter\\voicemeeter(?:_x64)?\.exe$') {
+            Remove-Item -LiteralPath $_.FullName
+        }
+    }
+}
+""", env)
+        finally:
+            restore_setup_defaults()
+    return (audio.INSTALL / "voicemeeter_x64.exe").is_file()
+
+
+def create_shortcuts():
+    env = os.environ.copy()
+    env["VOICE_SHARE_APP_PATH"] = str(APP_EXE)
+    powershell(r"""
+$ErrorActionPreference = 'Stop'
+$shell = New-Object -ComObject WScript.Shell
+foreach ($folder in @([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('Programs'))) {
+    $shortcut = $shell.CreateShortcut((Join-Path $folder 'Voice Share for Bloodwar.lnk'))
+    $shortcut.TargetPath = $env:VOICE_SHARE_APP_PATH
+    $shortcut.WorkingDirectory = Split-Path -Parent $env:VOICE_SHARE_APP_PATH
+    $shortcut.Description = 'Share your microphone and desktop sound in Bloodwar'
+    $shortcut.Save()
+}
+""", env)
+
+
+def install():
+    if not getattr(sys, "frozen", False):
+        raise OSError("Run the packaged Voice Share for Bloodwar Setup.exe to install.")
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    restore_setup_defaults()
+    installed_driver = (audio.INSTALL / "voicemeeter_x64.exe").is_file()
+    if Path(sys.executable).resolve() != APP_EXE.resolve():
+        staged = APP_EXE.with_suffix(".exe.new")
+        shutil.copyfile(sys.executable, staged)
+        staged.replace(APP_EXE)
+    create_shortcuts()
+    if not installed_driver and not install_driver():
+        print("Voice Share is installed. Run setup again to finish installing the audio driver.")
+        return
+    if not installed_driver:
+        print("Installed. Restart Windows before using Voice Share for Bloodwar.")
+    else:
+        print("Installed. Open Bloodwar, then open Voice Share for Bloodwar from your desktop.")
+    print("The launcher is also listed in the Start menu.")
+
+
+def verify():
+    sd, host = audio.wasapi()
+    print(f"Windows WASAPI is available through PortAudio {sd.get_portaudio_version()[1]}.")
+    print("Playback:", audio.normal_audio_name(0))
+    print("Microphone:", audio.normal_audio_name(1))
+    print("Virtual microphone:", audio.virtual_microphone_path())
+    with tempfile.TemporaryDirectory(prefix="VoiceShare-Verify-") as temporary:
+        unpack_driver(Path(temporary) / DRIVER_FILE)
+    print("Embedded VB-Audio driver installer passed its integrity check.")
+
+
+def run():
+    parser = argparse.ArgumentParser(description=TITLE)
+    parser.add_argument("--install", action="store_true", help="install Voice Share for the current user")
+    parser.add_argument("--check", action="store_true", help="check available devices and the embedded driver without sharing")
+    args = parser.parse_args()
+    is_setup = args.install or Path(sys.executable).stem.casefold().endswith(" setup")
+    audio.check(audio.OLE.CoInitialize(None), "Initialize Windows audio")
+    had_error = False
+    try:
+        if args.check:
+            verify()
+        elif is_setup:
+            install()
+        else:
+            if not (audio.INSTALL / "voicemeeter_x64.exe").is_file():
+                raise OSError("Run Voice Share for Bloodwar Setup.exe to install the VB-Audio driver.")
+            restore_setup_defaults(consume=True)
+            audio.main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        had_error = True
+        print(f"Voice Share: {error}", flush=True)
+        if args.check:
+            raise SystemExit(1)
+    finally:
+        audio.OLE.CoUninitialize()
+    if not args.check and (is_setup or had_error) and sys.stdin.isatty():
+        try:
+            input("Press Enter to close.")
+        except EOFError:
+            pass
+
+
+
+if __name__ == "__main__":
+    run()
+
+----- END FILE: setup_voice_share.py -----
+
+
+################################################################################
+PART 3: build.py
+File: build.py
+Purpose: Build script. Checks the Voicemeeter package, collects licence files, runs PyInstaller, and makes the release ZIP.
+################################################################################
+----- BEGIN FILE: build.py -----
+"""Build the Windows installer and distribution ZIP with x64 Python, sounddevice and PyInstaller."""
+from importlib import metadata
+from pathlib import Path
+import hashlib
+import os
+import subprocess
+import sys
+import zipfile
+
+root = Path(__file__).resolve().parent
+driver = Path(sys.argv[1]).resolve()
+expected_hash = "ba0bc8246934ab8f057f5ab434d07ffdcbc309cfe66073af631a66f62eb1f0ad"
+if driver.name.casefold() != "voicemeetersetup_v1134.zip" or hashlib.sha256(driver.read_bytes()).hexdigest() != expected_hash:
+    raise SystemExit("Use the original VoiceMeeterSetup_v1134.zip package from VB-Audio.")
+if sys.maxsize <= 2 ** 32:
+    raise SystemExit("Build with 64-bit Python.")
+notices = root / ".build" / "notices"
+notices.mkdir(parents=True, exist_ok=True)
+for package, source in [
+    ("sounddevice", "licenses/LICENSE"), ("cffi", "licenses/LICENSE"),
+    ("pyinstaller", "licenses/COPYING.txt"),
+]:
+    text = metadata.distribution(package).read_text(source)
+    if not text:
+        raise SystemExit(f"License missing for {package}.")
+    (notices / f"{package}.txt").write_text(text, encoding="utf-8")
+(notices / "Python.txt").write_bytes(Path(sys.base_prefix, "LICENSE.txt").read_bytes())
+(notices / "PortAudio.txt").write_bytes((root / "PortAudio-LICENSE.txt").read_bytes())
+
+env = dict(os.environ, VOICE_SHARE_DRIVER_ZIP=str(driver))
+subprocess.run(
+    [sys.executable, "-m", "PyInstaller", "--noconfirm", "--distpath", ".build/dist",
+     "--workpath", ".build/work", "VoiceShare.spec"], cwd=root, env=env, check=True,
+)
+installer = root / ".build" / "dist" / "Voice Share for Bloodwar Setup.exe"
+bundle = root / "Voice Share for Bloodwar.zip"
+staging = bundle.with_suffix(".new.zip")
+with zipfile.ZipFile(staging, "w", zipfile.ZIP_DEFLATED) as archive:
+    archive.write(installer, installer.name)
+    archive.write(root / "QUICK START.txt", "QUICK START.txt")
+    for notice in sorted(notices.glob("*.txt")):
+        archive.write(notice, f"Licenses/{notice.name}")
+staging.replace(bundle)
+print(f"Created {bundle} ({bundle.stat().st_size:,} bytes)")
+
+
+----- END FILE: build.py -----
+
+
+################################################################################
+PART 4: VoiceShare.spec
+File: VoiceShare.spec
+Purpose: PyInstaller build settings. Defines the files, data, and output name for the Setup exe.
+################################################################################
+----- BEGIN FILE: VoiceShare.spec -----
+import os
+from pathlib import Path
+
+root = Path(SPECPATH)
+driver = Path(os.environ["VOICE_SHARE_DRIVER_ZIP"])
+analysis = Analysis(
+    [str(root / "setup_voice_share.py")],
+    pathex=[str(root)],
+    excludes=["numpy"],
+    datas=[(str(driver), "."), (str(root / ".build" / "notices"), "notices")],
+)
+analysis.binaries = [item for item in analysis.binaries if not item[0].lower().endswith("-asio.dll")]
+bundle = PYZ(analysis.pure)
+app = EXE(
+    bundle, analysis.scripts, analysis.binaries, analysis.datas,
+    name="Voice Share for Bloodwar Setup", console=True, upx=False,
+)
+
+
+----- END FILE: VoiceShare.spec -----
+
+
+################################################################################
+PART 5: README.md
+File: README.md
+Purpose: Project guide. Explains the tool, the files, install steps, and how to build from source.
+################################################################################
+----- BEGIN FILE: README.md -----
+# Voice Share for Bloodwar
+
+A small Windows tool for Bloodwar voice calls.
+
+It lets your friends in the call hear your voice and the sound from your computer.
+The computer sound includes NVDA speech, incoming chat, and videos or music you play.
+
+This is its own project. It is separate from the Large Number Reader NVDA add-on.
+It is open source under the MIT licence (see `LICENSE`).
+
+## Download
+
+- File in this repository: [Voice Share for Bloodwar.zip](Voice%20Share%20for%20Bloodwar.zip)
+- Direct link: https://github.com/Daylinkland/voice-share-for-bloodwar/raw/main/Voice%20Share%20for%20Bloodwar.zip
+
+The ZIP file contains:
+
+- `Voice Share for Bloodwar Setup.exe` - the setup program
+- `QUICK START.txt` - short instructions
+- `Licenses/` - licence texts for the parts used
+
+SHA-256 of the ZIP: `32f2735dc18d622944e424c7198afb9a27f02f348d6b8996bc228bebf8b04573`
+
+## About the antivirus warning
+
+Some antivirus programs, including Windows Defender, may wrongly call
+`Voice Share for Bloodwar Setup.exe` a virus. This is a false alarm.
+The Setup file is not signed with a paid code-signing certificate, and it is
+packed with PyInstaller. Antivirus programs often flag unsigned programs
+built like this.
+
+The full source code is in this repository, so anyone can read it or build
+the program again by themselves. Get the file only from this page.
+
+## What is in this repository
+
+| File | What it is |
+| --- | --- |
+| `voice_share.py` | Main program: sets the microphone for Bloodwar, routes sound in VoiceMeeter, copies desktop sound. |
+| `setup_voice_share.py` | Setup and start program: installs the VB-Audio driver on first run, makes the desktop and Start menu shortcuts, starts the sharing window. |
+| `build.py` | Builds the Setup exe and the release ZIP with PyInstaller. |
+| `VoiceShare.spec` | PyInstaller build settings. |
+| `QUICK START.txt` | Instructions put inside the ZIP. |
+| `PortAudio-LICENSE.txt` | PortAudio licence text. |
+| `LICENSE` | MIT licence for this project. |
+| `Voice Share for Bloodwar.zip` | Ready-to-use package for people who do not want to build it. |
+
+## Requirements
+
+- 64-bit Windows 11 on an Intel or AMD PC
+- No Python install needed for the ready-made ZIP
+- For running or building from source: 64-bit Python 3 for Windows
+
+The setup includes Voicemeeter Standard 1.1.3.4 from VB-Audio (www.voicemeeter.com).
+Voicemeeter is donationware. Contributions are welcome.
+
+## Install (first time)
+
+1. Extract the entire ZIP to a folder, then open `Voice Share for Bloodwar Setup.exe`.
+2. If prompted, approve the official VB-Audio driver installation.
+   Choose Install in its window, then restart Windows.
+3. Open Bloodwar, then open Voice Share for Bloodwar from your desktop.
+4. Press Enter to share voice and desktop sound.
+
+## In the call
+
+1. In Bloodwar, press Alt+V, wait a second, then press Alt+V again.
+   This makes Bloodwar reopen its microphone.
+2. If Bloodwar still uses the old microphone, rejoin the call once.
+
+In the Voice Share window, type a number and press Enter:
+
+| Key | Mode |
+| --- | --- |
+| 1 | Voice only |
+| 2 | Desktop audio only |
+| 3 | Voice and desktop audio |
+| 4 | Selected app audio only |
+| 5 | Voice and selected app audio |
+| 0 | Stop and restore Bloodwar's previous microphone |
+| Q | Stop and quit |
+
+## Notes
+
+- Desktop audio includes NVDA speech and incoming chat.
+- To share only a video and your voice, choose mode 5.
+  While the video plays, open Windows Settings > System > Sound > Volume mixer.
+  Set the media app's output to Voicemeeter Input.
+  Put it back on Default before you quit Voice Share.
+- Quit with Q after use.
+- If the window was closed by force and Bloodwar's microphone stays silent:
+  reopen Voice Share while Bloodwar is running, select a mode, then press Q.
+- After you switch headsets, choose your mode again.
+
+## Build from source
+
+Open a terminal in the folder with the source files.
+
+1. Install 64-bit Python 3 for Windows.
+2. Install the packages:
+
+```
+pip install pyinstaller sounddevice cffi
+```
+
+3. Download the official `VoiceMeeterSetup_v1134.zip` from VB-Audio
+   (www.voicemeeter.com). `build.py` checks its SHA-256 hash.
+4. Run the build, passing the path to that ZIP file:
+
+```
+python build.py path\to\VoiceMeeterSetup_v1134.zip
+```
+
+The build writes the Setup exe to `.build\dist\Voice Share for Bloodwar Setup.exe`
+and the release ZIP to `Voice Share for Bloodwar.zip` in this folder.
+The build also copies the licence texts for Python, PyInstaller, PortAudio,
+sounddevice and cffi from the installed packages into the ZIP.
+
+To run from the source files without building (Voicemeeter must already be
+installed on the PC):
+
+```
+python setup_voice_share.py --check
+python setup_voice_share.py
+```
+
+## Licence
+
+MIT - see `LICENSE`. The Voice Share program is by Enzo Cerbo.
+Licence texts for the included parts (Python, PortAudio, sounddevice, cffi, PyInstaller)
+are in the `Licenses` folder inside the ZIP.
+Voicemeeter is by VB-Audio. See www.voicemeeter.com.
+
+----- END FILE: README.md -----
+
+
+################################################################################
+PART 6: QUICK START.txt
+File: QUICK START.txt
+Purpose: Short user instructions that go inside the release ZIP.
+################################################################################
+----- BEGIN FILE: QUICK START.txt -----
+VOICE SHARE FOR BLOODWAR
+
+FIRST TIME
+1. Extract the entire ZIP and open Voice Share for Bloodwar Setup.exe.
+2. If prompted, approve the official VB-Audio driver installation, choose
+   Install in its window and restart Windows.
+3. Open Bloodwar, then open Voice Share for Bloodwar from your desktop.
+4. Press Enter to share voice and desktop sound.
+
+IN THE CALL
+Press Alt+V in Bloodwar, wait a second, then press Alt+V again so Bloodwar
+reopens its microphone. If it still uses the old mic, rejoin the call once.
+
+In the Voice Share window, type a number and press Enter.
+1 Voice only
+2 Desktop audio only
+3 Voice and desktop audio
+4 Selected app audio only
+5 Voice and selected app audio
+0 Stop and restore Bloodwar's previous microphone
+Q Stop and quit
+
+Desktop audio includes NVDA speech and incoming chat. To share only the
+video and your voice, choose mode 5. While the video plays, go to Windows
+Settings > System > Sound > Volume mixer. Set the media app's output to
+Voicemeeter Input. Put it back on Default before quitting Voice Share.
+
+Quit with Q after use. If the window was forcibly closed and Bloodwar's
+mic stays silent, reopen Voice Share while Bloodwar is running, select
+a mode, then press Q. After switching headsets, choose your mode again.
+
+Requires 64-bit Windows 11 on an Intel or AMD PC. No Python install needed.
+Voicemeeter Standard 1.1.3.4 comes from VB-Audio, www.voicemeeter.com.
+Voicemeeter is donationware. Contributions are welcome.
+
+
+----- END FILE: QUICK START.txt -----
+
+
+################################################################################
+PART 7: LICENSE
+File: LICENSE
+Purpose: MIT licence for this project (Enzo Cerbo, 2026).
+################################################################################
+----- BEGIN FILE: LICENSE -----
+MIT License
+
+Copyright (c) 2026 Enzo Cerbo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- END FILE: LICENSE -----
+
+
+################################################################################
+PART 8: PortAudio-LICENSE.txt
+File: PortAudio-LICENSE.txt
+Purpose: Licence text for PortAudio, used by the sounddevice package.
+################################################################################
+----- BEGIN FILE: PortAudio-LICENSE.txt -----
+PortAudio Portable Real-Time Audio Library
+Copyright (c) 1999-2006 Ross Bencina and Phil Burk
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files
+(the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR
+ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+----- END FILE: PortAudio-LICENSE.txt -----
