@@ -6,6 +6,7 @@ It lets your friends in the call hear your voice and the sound from your compute
 The computer sound includes NVDA speech, incoming chat, and videos or music you play.
 
 This is its own project. It is separate from the Large Number Reader NVDA add-on.
+It is open source under the MIT licence (see `LICENSE`).
 
 ## Download
 
@@ -20,10 +21,35 @@ The ZIP file contains:
 
 SHA-256 of the ZIP: `32f2735dc18d622944e424c7198afb9a27f02f348d6b8996bc228bebf8b04573`
 
+## About the antivirus warning
+
+Some antivirus programs, including Windows Defender, may wrongly call
+`Voice Share for Bloodwar Setup.exe` a virus. This is a false alarm.
+The Setup file is not signed with a paid code-signing certificate, and it is
+packed with PyInstaller. Antivirus programs often flag unsigned programs
+built like this.
+
+The full source code is in this repository, so anyone can read it or build
+the program again by themselves. Get the file only from this page.
+
+## What is in this repository
+
+| File | What it is |
+| --- | --- |
+| `voice_share.py` | Main program: sets the microphone for Bloodwar, routes sound in VoiceMeeter, copies desktop sound. |
+| `setup_voice_share.py` | Setup and start program: installs the VB-Audio driver on first run, makes the desktop and Start menu shortcuts, starts the sharing window. |
+| `build.py` | Builds the Setup exe and the release ZIP with PyInstaller. |
+| `VoiceShare.spec` | PyInstaller build settings. |
+| `QUICK START.txt` | Instructions put inside the ZIP. |
+| `PortAudio-LICENSE.txt` | PortAudio licence text. |
+| `LICENSE` | MIT licence for this project. |
+| `Voice Share for Bloodwar.zip` | Ready-to-use package for people who do not want to build it. |
+
 ## Requirements
 
 - 64-bit Windows 11 on an Intel or AMD PC
-- No Python install needed
+- No Python install needed for the ready-made ZIP
+- For running or building from source: 64-bit Python 3 for Windows
 
 The setup includes Voicemeeter Standard 1.1.3.4 from VB-Audio (www.voicemeeter.com).
 Voicemeeter is donationware. Contributions are welcome.
@@ -66,9 +92,41 @@ In the Voice Share window, type a number and press Enter:
   reopen Voice Share while Bloodwar is running, select a mode, then press Q.
 - After you switch headsets, choose your mode again.
 
+## Build from source
+
+Open a terminal in the folder with the source files.
+
+1. Install 64-bit Python 3 for Windows.
+2. Install the packages:
+
+```
+pip install pyinstaller sounddevice cffi
+```
+
+3. Download the official `VoiceMeeterSetup_v1134.zip` from VB-Audio
+   (www.voicemeeter.com). `build.py` checks its SHA-256 hash.
+4. Run the build, passing the path to that ZIP file:
+
+```
+python build.py path\to\VoiceMeeterSetup_v1134.zip
+```
+
+The build writes the Setup exe to `.build\dist\Voice Share for Bloodwar Setup.exe`
+and the release ZIP to `Voice Share for Bloodwar.zip` in this folder.
+The build also copies the licence texts for Python, PyInstaller, PortAudio,
+sounddevice and cffi from the installed packages into the ZIP.
+
+To run from the source files without building (Voicemeeter must already be
+installed on the PC):
+
+```
+python setup_voice_share.py --check
+python setup_voice_share.py
+```
+
 ## Licence
 
-The Voice Share program is by Enzo Cerbo.
-Licence texts for the included parts (Python, PortAudio, sounddevice, cffi, pyinstaller)
+MIT - see `LICENSE`. The Voice Share program is by Enzo Cerbo.
+Licence texts for the included parts (Python, PortAudio, sounddevice, cffi, PyInstaller)
 are in the `Licenses` folder inside the ZIP.
 Voicemeeter is by VB-Audio. See www.voicemeeter.com.
