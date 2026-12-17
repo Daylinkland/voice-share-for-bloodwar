@@ -1,4 +1,3 @@
 .build/
-*.zip
+*.nvda-addon
 __pycache__/
-

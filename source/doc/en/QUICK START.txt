@@ -1,0 +1,45 @@
+I'M SCREEN SHARE FOR NVDA
+
+Install
+Extract your Windows ZIP. Open IM Screen Share.nvda-addon with NVDA
+running, accept the NVDA add-on prompt, then restart NVDA. It starts
+with sharing off. The Voicemeeter mixer runs in the background. Requires 64-bit Windows 10 22H2 or Windows 11, NVDA
+2025.3 or later, and a separately installed copy of Voicemeeter Standard.
+The add-on has no installer for Voicemeeter and adds no startup entries.
+Voicemeeter is donationware from VB-Audio, https://vb-audio.com/Voicemeeter/.
+
+Share
+Open Bloodwar or another supported chat app. Join a voice call first.
+Choose the app with NVDA+Shift+0, then press NVDA+9 to start or stop.
+In Bloodwar press Alt+V, wait a second, then press Alt+V again so the
+game reopens the mic. Other apps may need their microphone set to Default
+or need you to rejoin the call. If an app ignores the Windows input
+preference, select Voicemeeter Out B1 inside that app while sharing and
+return it to Default when finished.
+
+Keyboard commands
+NVDA+9: toggle sharing.
+NVDA+Shift+9: cycle microphone only, desktop audio only, and both.
+NVDA+G / NVDA+Shift+G: raise / lower the shared desktop volume.
+NVDA+V / NVDA+Shift+V: raise / lower the shared microphone volume.
+NVDA+0: cycle microphones, including Windows default.
+NVDA+Shift+0: cycle running supported apps.
+NVDA+Minus: cycle the local playback device used while sharing.
+NVDA+Equals: hear status and the two shared volumes.
+
+Settings
+NVDA menu, Preferences, Settings, I'M Screen Share. Choose a microphone,
+sharing mode, playback device, app, or the two outgoing volumes. Add
+other games by entering their exact executable names separated by commas.
+Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games
+that bypass the Windows app microphone preference may require manual input
+selection. Rebind shortcuts under Preferences, Input Gestures, I'M Screen Share.
+
+Desktop mode sends sound only. It includes screen reader speech,
+notifications and incoming chat, which your friends may hear as an echo.
+Follow Windows Playback uses your usual headphones/speakers. A specific
+playback choice applies only during sharing and the add-on restores the
+previous available device on stop. Shared volumes do not change how loud
+your own headphones or speakers are. Keep the previous desktop Voice
+Share controller closed while using the add-on.
+

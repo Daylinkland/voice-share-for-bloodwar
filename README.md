@@ -1,42 +1,64 @@
-# Voice Share for Bloodwar
+# I'M Screen Share for NVDA
 
-Share your microphone, desktop audio, or both in Bloodwar voice chat. Requires Windows 11 on a 64-bit Intel or AMD PC.
+Share your microphone, desktop audio, or both in Bloodwar and other voice-chat apps, using NVDA keyboard commands and spoken feedback.
 
-## If Windows audio went silent
-
-Close Voice Share with **Q**, then **Enter**. In the extracted v2 ZIP, open **RESTORE WINDOWS AUDIO.cmd**. The tool can use the Windows devices saved by the original installer, or let you choose your regular speakers, headphones, or microphone. It runs without Bloodwar and without installing anything. If a single app is still silent, open Windows **Settings → System → Sound → Volume mixer** and set that app's output to **Default**. You can also pick your physical playback device under **Settings → System → Sound → Output**.
+Requires 64-bit Windows 10 22H2 or Windows 11, NVDA 2025.3 or later, and a separately installed copy of Voicemeeter Standard. Voicemeeter is donationware from [VB-Audio](https://vb-audio.com/Voicemeeter/). The add-on has no installer for Voicemeeter and adds no startup entries.
 
 ## Download
 
-[Voice Share for Bloodwar v2.zip](Voice%20Share%20for%20Bloodwar%20v2.zip)
+- [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
+- [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
 
-SHA-256 `82aa88354398e1a79760ae0f0ce019607497f9ab43de1e731cfa136f8a793c0f`
+Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.0.1. Each ZIP has the SHA-256 hash `5ac3b02e808b2a442f11eb54338dc875de3645bedd244fbe79bee1ecefae63e5`.
 
-## Setup and sharing
+## Install
 
-1. Extract **Voice Share for Bloodwar v2.zip** and run **Voice Share for Bloodwar Setup.exe**.
-2. Voice Share requires Voicemeeter Standard. If it is missing, get it from VB-Audio and verify that your normal Windows playback works after installation and restart. Voicemeeter is donationware. Contributions are welcome. [VB-Audio Voicemeeter](https://vb-audio.com/Voicemeeter/)
-3. Open Bloodwar, then start **Voice Share for Bloodwar** from your desktop. Press **Enter** to share voice and desktop audio.
-4. In Bloodwar, press **Alt+V**, wait a second, then press **Alt+V** again to refresh the microphone. If needed, rejoin the call once.
+1. Extract your Windows ZIP.
+2. With NVDA running, open **IM Screen Share.nvda-addon**.
+3. Accept the NVDA add-on prompt, then restart NVDA.
+4. The add-on starts with sharing off. The Voicemeeter mixer runs in the background.
 
-In Voice Share, type **1** for voice only, **2** for desktop only, **3** for both, **0** to stop, or **Q** to quit. Press **Enter** after your choice. Desktop mode includes screen-reader speech and incoming chat. Use **5** and route only your media app to **Voicemeeter Input** in Volume mixer to share a video plus your voice. Change the media app back to **Default** before quitting.
+## Share
 
-Version 2 installs the launcher per user. Start Voice Share from the desktop or Start menu when you need it. If Windows flags the unsigned launcher, stop and check its source and origin.
+1. Open Bloodwar or another supported chat app. Join a voice call first.
+2. Choose the app with **NVDA+Shift+0**, then press **NVDA+9** to start or stop sharing.
+3. In Bloodwar, press **Alt+V**, wait a second, then press **Alt+V** again so the game reopens the microphone. Other apps may need their microphone set to Default or a rejoin of the call. If an app ignores the Windows input preference, select **Voicemeeter Out B1** inside that app while sharing, then return it to Default when finished.
+
+## Keyboard commands
+
+| Keys | Action |
+| --- | --- |
+| NVDA+9 | Toggle sharing. |
+| NVDA+Shift+9 | Cycle microphone only, desktop audio only, and both. |
+| NVDA+G / NVDA+Shift+G | Raise / lower the shared desktop volume. |
+| NVDA+V / NVDA+Shift+V | Raise / lower the shared microphone volume. |
+| NVDA+0 | Cycle microphones, including Windows default. |
+| NVDA+Shift+0 | Cycle running supported apps. |
+| NVDA+Minus | Cycle the local playback device used while sharing. |
+| NVDA+Equals | Hear status and the two shared volumes. |
+
+## Settings
+
+Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
+
+Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
 
 ## Source code
 
-Read the [v2 all-in-one source file](ALL%20SOURCE%20CODE%20-%20VOICE%20SHARE%20FOR%20BLOODWAR.txt) or [view it as raw text](https://raw.githubusercontent.com/Daylinkland/voice-share-for-bloodwar/main/ALL%20SOURCE%20CODE%20-%20VOICE%20SHARE%20FOR%20BLOODWAR.txt). The individual source and build files are also included.
+Read the [all-in-one source file](ALL%20SOURCE%20CODE%20-%20IM%20SCREEN%20SHARE%20NVDA.txt) or [view it as raw text](https://raw.githubusercontent.com/Daylinkland/voice-share-for-bloodwar/main/ALL%20SOURCE%20CODE%20-%20IM%20SCREEN%20SHARE%20NVDA.txt).
 
-To build v2 on Windows with 64-bit Python, run:
+The `source` folder holds the files from inside `IM Screen Share.nvda-addon`:
 
-```powershell
-python -m pip install pyinstaller sounddevice cffi
-python build.py
-```
+- `manifest.ini` - add-on name, version and NVDA version range.
+- `globalPlugins/imScreenShare/__init__.py` - NVDA commands, settings panel and engine control.
+- `doc/en/readme.html` - the help file inside the add-on.
+- `doc/en/QUICK START.txt` - quick start guide inside the add-on.
+- `LICENSE` and `licenses/` - licence and third-party notices.
 
-The build writes **Voice Share for Bloodwar v2.zip** beside the source files. Third-party license notices are included in the ZIP.
+The add-on also contains `ScreenShareEngine.exe`, the audio engine. It is a compiled program, not source text. Its source comes from the earlier Voice Share engine, which is still in the git history of this repository.
 
+To repackage the add-on, place the `source` files and `ScreenShareEngine.exe` in the same folder layout and ZIP them with the `.nvda-addon` file extension.
 
 ## License
 
-Voice Share for Bloodwar is distributed under the [MIT License](LICENSE).
+I'M Screen Share is distributed under the [MIT License](source/LICENSE).
