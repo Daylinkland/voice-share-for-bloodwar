@@ -95,7 +95,7 @@ class ScreenShareSettings(settingsDialogs.SettingsPanel):
                                                      min=0, max=600, initial=settings["desktopLevel"])
         self.refresh = helper.addItem(wx.Button(self, label="&Refresh devices and running apps"))
         self.refresh.Bind(wx.EVT_BUTTON, self.onRefresh)
-        driver = helper.addItem(wx.Button(self, label="&Set up included VB-Audio driver"))
+        driver = helper.addItem(wx.Button(self, label="Set up included &VB-Audio driver"))
         driver.Bind(wx.EVT_BUTTON, lambda _: PLUGIN.confirm_driver(self) if PLUGIN else None)
         self.options = {}
         self.populate({}, {key: settings[key] for key in ("mic", "output", "app")})
@@ -191,12 +191,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 log.warning("Screen Share playback recovery failed: %s", result["error"])
             elif result.get("restored"):
                 ui.message("Screen Share restored your usual Windows audio.")
-            if result["ok"] and not result.get("restartRequired") and not result.get("recoveryPending"):
-                status = result.get("driverStatus")
-                if status == "ready":
-                    ui.message("The Voicemeeter driver is ready. Press NVDA 9 to share.")
-                elif status in ("missing", "incomplete"):
-                    ui.message("The Voicemeeter microphone is unavailable. Open the included driver setup again.")
             if result.get("recoveryPending") or not result["ok"]:
                 if attempts > 1:
                     wx.CallLater(1500, self.recover_driver, attempts - 1)
@@ -212,9 +206,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self.transition = True
         try:
             choice = gui.messageBox(
-                "Open the Voicemeeter Standard setup included in this add-on? "
-                "Approve Windows administrator access, then choose Install in the VB-Audio window. "
-                "Restart Windows when the setup asks. "
+                "Install the Voicemeeter Standard audio driver included in this add-on? "
+                "Windows will ask for administrator approval. Restart Windows when setup finishes. "
                 "The add-on saves your regular playback and microphone devices. "
                 "Voicemeeter is donationware from VB-Audio. Contributions are welcome at www.voicemeeter.com.",
                 "Set up Screen Share audio", wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent,
@@ -231,19 +224,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 ui.message(f"Driver setup: {result['error']}")
             elif result.get("canceled"):
                 ui.message("Driver setup canceled.")
-            elif result.get("setupNotInstalled"):
-                ui.message("Setup closed without installing the driver. Open setup again and choose Install.")
-            elif result.get("driverRemoved"):
-                ui.message("Voicemeeter was removed. Restart Windows, then open setup again and choose Install.")
             elif result.get("restartRequired"):
-                ui.message("Restart Windows, then press NVDA 9 to check the Voicemeeter microphone.")
+                ui.message("Driver setup finished. Restart Windows before starting Screen Share.")
             elif result.get("recoveryPending"):
                 ui.message("Reconnect your usual Windows audio device before starting Screen Share.")
             else:
                 ui.message("The Voicemeeter audio driver is already installed.")
 
         self.request("install-driver", finished)
-        ui.message("Opening VB-Audio setup. Approve Windows administrator access, then choose Install.")
+        ui.message("Starting VB-Audio setup. Listen for the Windows administrator approval prompt.")
 
     def receive(self, result):
         if not self.worker:

@@ -6,10 +6,10 @@ Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later. The add-
 
 ## Download
 
-- [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
-- [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
+- [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip) holds `IM Screen Share.nvda-addon`, version 1.3.0 (new build). Its SHA-256 hash is `97684ae72a615df42b7f0a2765c79f1b01c31bd38ce8a3909e7aecb533a957d0`.
+- [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip) holds `IM Screen Share.nvda-addon`, version 1.3.1 (older build, no updates this time). Its SHA-256 hash is `c1a75bcb1e6092ca9262b79760b38eaa84e815db013ffff7fa28d56a11d8ed3e`.
 
-Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.3.1. Each ZIP has the SHA-256 hash `c1a75bcb1e6092ca9262b79760b38eaa84e815db013ffff7fa28d56a11d8ed3e`.
+The Windows 10 ZIP has a new build. The Windows 11 ZIP has no updates. The two ZIP files are not the same now.
 
 ## Install
 
@@ -18,16 +18,16 @@ Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, ve
 3. Accept the NVDA add-on prompt, then restart NVDA.
 4. The add-on starts with sharing off. The Voicemeeter mixer runs in the background. The add-on adds no startup entries.
 
-## Driver setup
+## First-time driver setup
 
-If the driver is missing, press **NVDA+9** and choose **Yes** to open the included VB-Audio setup. You can also open it from NVDA menu, Preferences, Settings, **I'M Screen Share**, **Set up included VB-Audio driver**.
+The first time you press **NVDA+9**, the add-on offers to install the included Voicemeeter Standard driver if it is missing.
 
-1. Approve the Windows administrator prompt.
-2. Choose **Install** in the VB-Audio window.
-3. Restart Windows when the setup asks.
-4. Press **NVDA+9** again to check the virtual microphone and start sharing.
+1. Choose **Yes**.
+2. Approve the Windows administrator prompt.
+3. Restart Windows when NVDA says setup is finished.
+4. When NVDA starts after the restart, the add-on checks your saved regular audio devices.
 
-If an incomplete installation's setup window only offers **Remove**, restart after removing it and run setup again to choose Install. Already working driver installations are reused. If audio is silent after setup, select your usual speakers or headphones under Windows Settings, System, Sound, Output. The add-on checks your saved playback and microphone choices after the restart.
+If the driver is already installed, skip this step. You can also start setup from NVDA menu, Preferences, Settings, **I'M Screen Share**, **Set up included VB-Audio driver**. If audio is still silent, select your regular speakers or headphones under Windows Settings, System, Sound, Output.
 
 ## Share
 
@@ -71,7 +71,16 @@ Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone
 
 Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
 
-## Changes in version 1.3.1
+## Windows 10 build update
+
+- The Windows 10 ZIP now holds a new add-on build. The manifest inside says version 1.3.0.
+- The Windows 11 ZIP has no updates. It still holds version 1.3.1.
+- The text files inside the Windows 10 build match version 1.3.0. The driver setup section above describes this build.
+- The audio engine `ScreenShareEngine.exe` inside the Windows 10 build is new. Its size changed from 7,030,278 to 7,030,868 bytes.
+- The quick start in the Windows 10 ZIP has no repeated paragraph.
+- The two ZIP files now hold different builds. Check which ZIP you download.
+
+## Changes in version 1.3.1 (Windows 11 ZIP)
 
 - The setup now opens the VB-Audio window and tells you to choose **Install** there. Before, NVDA said setup would install on its own.
 - After setup, restart Windows, then press **NVDA+9** to check the Voicemeeter microphone. NVDA says if the driver is ready, missing or incomplete.
