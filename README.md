@@ -9,7 +9,7 @@ Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later. The add-
 - [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
 - [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
 
-Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.3.0. Each ZIP has the SHA-256 hash `8c4b44916defd654cda6e14edeafbe217c30f185b002997baca067893e4dafe5`.
+Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.3.1. Each ZIP has the SHA-256 hash `c1a75bcb1e6092ca9262b79760b38eaa84e815db013ffff7fa28d56a11d8ed3e`.
 
 ## Install
 
@@ -18,16 +18,16 @@ Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, ve
 3. Accept the NVDA add-on prompt, then restart NVDA.
 4. The add-on starts with sharing off. The Voicemeeter mixer runs in the background. The add-on adds no startup entries.
 
-## First-time driver setup
+## Driver setup
 
-The first time you press **NVDA+9**, the add-on offers to install the included Voicemeeter Standard driver if it is missing.
+If the driver is missing, press **NVDA+9** and choose **Yes** to open the included VB-Audio setup. You can also open it from NVDA menu, Preferences, Settings, **I'M Screen Share**, **Set up included VB-Audio driver**.
 
-1. Choose **Yes**.
-2. Approve the Windows administrator prompt.
-3. Restart Windows when NVDA says setup is finished.
-4. When NVDA starts after the restart, the add-on checks your saved regular audio devices.
+1. Approve the Windows administrator prompt.
+2. Choose **Install** in the VB-Audio window.
+3. Restart Windows when the setup asks.
+4. Press **NVDA+9** again to check the virtual microphone and start sharing.
 
-If the driver is already installed, skip this step. You can also start setup from NVDA menu, Preferences, Settings, **I'M Screen Share**, **Set up included VB-Audio driver**. If audio is still silent, select your regular speakers or headphones under Windows Settings, System, Sound, Output.
+If an incomplete installation's setup window only offers **Remove**, restart after removing it and run setup again to choose Install. Already working driver installations are reused. If audio is silent after setup, select your usual speakers or headphones under Windows Settings, System, Sound, Output. The add-on checks your saved playback and microphone choices after the restart.
 
 ## Share
 
@@ -70,6 +70,14 @@ If friends say your desktop audio is quiet:
 Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Desktop volume for friends goes from 0 to 600 percent. Microphone volume goes from 0 to 400 percent. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
 
 Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
+
+## Changes in version 1.3.1
+
+- The setup now opens the VB-Audio window and tells you to choose **Install** there. Before, NVDA said setup would install on its own.
+- After setup, restart Windows, then press **NVDA+9** to check the Voicemeeter microphone. NVDA says if the driver is ready, missing or incomplete.
+- If the VB-Audio setup closes without installing, NVDA tells you to open setup again and choose **Install**.
+- If the VB-Audio setup only offers **Remove**, remove the incomplete driver, restart Windows, then run setup again and choose **Install**.
+- The settings button label is now "Set up included VB-Audio driver", with the S as the access key.
 
 ## Changes in version 1.3.0
 

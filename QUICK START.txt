@@ -6,7 +6,20 @@ running, accept the NVDA add-on prompt, then restart NVDA. Sharing starts
 off. Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later.
 The Voicemeeter mixer stays in the background.
 
-The first time you press NVDA+9, the add-on offers to install the included
+If the driver is missing, press NVDA+9 and choose Yes to open the
+included VB-Audio setup. You can also open it from NVDA Preferences,
+Settings, I'M Screen Share, Set up included VB-Audio driver.
+Approve the Windows administrator prompt, choose Install in the VB-Audio
+window, and restart Windows. Press NVDA+9 afterward to check the virtual
+microphone and start sharing. If an incomplete installation's setup window
+only offers Remove, restart after removing it and run setup again to
+choose Install. Already working driver installations are reused.
+
+If audio is silent after setup, select your usual speakers or headphones
+under Windows Settings, System, Sound, Output. The add-on checks your
+saved playback and microphone choices after the restart.
+
+
 Voicemeeter Standard driver if it is missing. No separate download is
 needed. Choose Yes, approve the Windows administrator prompt, and restart
 Windows when NVDA says setup is finished. The add-on checks your saved

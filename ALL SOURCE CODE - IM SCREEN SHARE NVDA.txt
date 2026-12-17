@@ -1,9 +1,9 @@
-I'M SCREEN SHARE FOR NVDA - ALL SOURCE CODE (VERSION 1.3.0)
+I'M SCREEN SHARE FOR NVDA - ALL SOURCE CODE (VERSION 1.3.1)
 
-Add-on: I'M Screen Share (imScreenShare), version 1.3.0, by Enzo Cerbo.
+Add-on: I'M Screen Share (imScreenShare), version 1.3.1, by Enzo Cerbo.
 Repository: https://github.com/Daylinkland/voice-share-for-bloodwar
 Release ZIP SHA-256 (both Windows 10 and Windows 11 ZIPs):
-8c4b44916defd654cda6e14edeafbe217c30f185b002997baca067893e4dafe5
+c1a75bcb1e6092ca9262b79760b38eaa84e815db013ffff7fa28d56a11d8ed3e
 
 This file holds all text files of the project in one place, with clear part labels,
 so an AI or a person can read the whole project at once.
@@ -16,7 +16,7 @@ The add-on also contains two binary files. They are not text and are not shown h
   https://www.voicemeeter.com/
 
 PARTS
-  PART 1: source/manifest.ini - Add-on manifest: name, version 1.3.0 and NVDA version range.
+  PART 1: source/manifest.ini - Add-on manifest: name, version 1.3.1 and NVDA version range.
   PART 2: source/globalPlugins/imScreenShare/__init__.py - NVDA add-on code: global plugin, keyboard commands, settings panel, included driver setup and engine control.
   PART 3: source/doc/en/readme.html - Help file shown inside the add-on.
   PART 4: source/doc/en/QUICK START.txt - Quick start guide inside the add-on.
@@ -33,13 +33,13 @@ PARTS
 ========================================================================
 PART 1: source/manifest.ini
 File: source/manifest.ini
-Purpose: Add-on manifest: name, version 1.3.0 and NVDA version range.
+Purpose: Add-on manifest: name, version 1.3.1 and NVDA version range.
 ----- BEGIN FILE: source/manifest.ini -----
 name = imScreenShare
 summary = "I'M Screen Share"
 description = "Keyboard and spoken controls for sending microphone and desktop audio to Bloodwar and other voice-chat apps."
 author = "Enzo Cerbo"
-version = 1.3.0
+version = 1.3.1
 minimumNVDAVersion = 2025.3
 lastTestedNVDAVersion = 2026.3
 docFileName = readme.html
@@ -147,7 +147,7 @@ class ScreenShareSettings(settingsDialogs.SettingsPanel):
                                                      min=0, max=600, initial=settings["desktopLevel"])
         self.refresh = helper.addItem(wx.Button(self, label="&Refresh devices and running apps"))
         self.refresh.Bind(wx.EVT_BUTTON, self.onRefresh)
-        driver = helper.addItem(wx.Button(self, label="Set up included &VB-Audio driver"))
+        driver = helper.addItem(wx.Button(self, label="&Set up included VB-Audio driver"))
         driver.Bind(wx.EVT_BUTTON, lambda _: PLUGIN.confirm_driver(self) if PLUGIN else None)
         self.options = {}
         self.populate({}, {key: settings[key] for key in ("mic", "output", "app")})
@@ -243,6 +243,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 log.warning("Screen Share playback recovery failed: %s", result["error"])
             elif result.get("restored"):
                 ui.message("Screen Share restored your usual Windows audio.")
+            if result["ok"] and not result.get("restartRequired") and not result.get("recoveryPending"):
+                status = result.get("driverStatus")
+                if status == "ready":
+                    ui.message("The Voicemeeter driver is ready. Press NVDA 9 to share.")
+                elif status in ("missing", "incomplete"):
+                    ui.message("The Voicemeeter microphone is unavailable. Open the included driver setup again.")
             if result.get("recoveryPending") or not result["ok"]:
                 if attempts > 1:
                     wx.CallLater(1500, self.recover_driver, attempts - 1)
@@ -258,8 +264,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self.transition = True
         try:
             choice = gui.messageBox(
-                "Install the Voicemeeter Standard audio driver included in this add-on? "
-                "Windows will ask for administrator approval. Restart Windows when setup finishes. "
+                "Open the Voicemeeter Standard setup included in this add-on? "
+                "Approve Windows administrator access, then choose Install in the VB-Audio window. "
+                "Restart Windows when the setup asks. "
                 "The add-on saves your regular playback and microphone devices. "
                 "Voicemeeter is donationware from VB-Audio. Contributions are welcome at www.voicemeeter.com.",
                 "Set up Screen Share audio", wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent,
@@ -276,15 +283,19 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 ui.message(f"Driver setup: {result['error']}")
             elif result.get("canceled"):
                 ui.message("Driver setup canceled.")
+            elif result.get("setupNotInstalled"):
+                ui.message("Setup closed without installing the driver. Open setup again and choose Install.")
+            elif result.get("driverRemoved"):
+                ui.message("Voicemeeter was removed. Restart Windows, then open setup again and choose Install.")
             elif result.get("restartRequired"):
-                ui.message("Driver setup finished. Restart Windows before starting Screen Share.")
+                ui.message("Restart Windows, then press NVDA 9 to check the Voicemeeter microphone.")
             elif result.get("recoveryPending"):
                 ui.message("Reconnect your usual Windows audio device before starting Screen Share.")
             else:
                 ui.message("The Voicemeeter audio driver is already installed.")
 
         self.request("install-driver", finished)
-        ui.message("Starting VB-Audio setup. Listen for the Windows administrator approval prompt.")
+        ui.message("Opening VB-Audio setup. Approve Windows administrator access, then choose Install.")
 
     def receive(self, result):
         if not self.worker:
@@ -470,8 +481,8 @@ voice-chat app using NVDA. The add-on includes Voicemeeter Standard from
 Contributions are welcome.</p>
 <h2>First-time driver setup</h2>
 <p>Press NVDA+9 and choose Yes if NVDA offers to install the included
-VB-Audio driver. Approve the Windows administrator prompt and restart
-Windows when setup finishes. The add-on checks your saved Windows audio
+VB-Audio driver. Approve the Windows administrator prompt, choose Install in the VB-Audio setup window, and restart
+Windows when setup finishes. Press NVDA+9 again to check the virtual microphone. The add-on checks your saved Windows audio
 devices when NVDA restarts after the installation. Existing compatible
 driver installations are reused. The setup button is also in Preferences,
 Settings, I'M Screen Share.</p>
@@ -518,7 +529,20 @@ running, accept the NVDA add-on prompt, then restart NVDA. Sharing starts
 off. Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later.
 The Voicemeeter mixer stays in the background.
 
-The first time you press NVDA+9, the add-on offers to install the included
+If the driver is missing, press NVDA+9 and choose Yes to open the
+included VB-Audio setup. You can also open it from NVDA Preferences,
+Settings, I'M Screen Share, Set up included VB-Audio driver.
+Approve the Windows administrator prompt, choose Install in the VB-Audio
+window, and restart Windows. Press NVDA+9 afterward to check the virtual
+microphone and start sharing. If an incomplete installation's setup window
+only offers Remove, restart after removing it and run setup again to
+choose Install. Already working driver installations are reused.
+
+If audio is silent after setup, select your usual speakers or headphones
+under Windows Settings, System, Sound, Output. The add-on checks your
+saved playback and microphone choices after the restart.
+
+
 Voicemeeter Standard driver if it is missing. No separate download is
 needed. Choose Yes, approve the Windows administrator prompt, and restart
 Windows when NVDA says setup is finished. The add-on checks your saved
@@ -591,7 +615,20 @@ running, accept the NVDA add-on prompt, then restart NVDA. Sharing starts
 off. Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later.
 The Voicemeeter mixer stays in the background.
 
-The first time you press NVDA+9, the add-on offers to install the included
+If the driver is missing, press NVDA+9 and choose Yes to open the
+included VB-Audio setup. You can also open it from NVDA Preferences,
+Settings, I'M Screen Share, Set up included VB-Audio driver.
+Approve the Windows administrator prompt, choose Install in the VB-Audio
+window, and restart Windows. Press NVDA+9 afterward to check the virtual
+microphone and start sharing. If an incomplete installation's setup window
+only offers Remove, restart after removing it and run setup again to
+choose Install. Already working driver installations are reused.
+
+If audio is silent after setup, select your usual speakers or headphones
+under Windows Settings, System, Sound, Output. The add-on checks your
+saved playback and microphone choices after the restart.
+
+
 Voicemeeter Standard driver if it is missing. No separate download is
 needed. Choose Yes, approve the Windows administrator prompt, and restart
 Windows when NVDA says setup is finished. The add-on checks your saved
@@ -667,7 +704,7 @@ Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later. The add-
 - [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
 - [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
 
-Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.3.0. Each ZIP has the SHA-256 hash `8c4b44916defd654cda6e14edeafbe217c30f185b002997baca067893e4dafe5`.
+Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.3.1. Each ZIP has the SHA-256 hash `c1a75bcb1e6092ca9262b79760b38eaa84e815db013ffff7fa28d56a11d8ed3e`.
 
 ## Install
 
@@ -676,16 +713,16 @@ Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, ve
 3. Accept the NVDA add-on prompt, then restart NVDA.
 4. The add-on starts with sharing off. The Voicemeeter mixer runs in the background. The add-on adds no startup entries.
 
-## First-time driver setup
+## Driver setup
 
-The first time you press **NVDA+9**, the add-on offers to install the included Voicemeeter Standard driver if it is missing.
+If the driver is missing, press **NVDA+9** and choose **Yes** to open the included VB-Audio setup. You can also open it from NVDA menu, Preferences, Settings, **I'M Screen Share**, **Set up included VB-Audio driver**.
 
-1. Choose **Yes**.
-2. Approve the Windows administrator prompt.
-3. Restart Windows when NVDA says setup is finished.
-4. When NVDA starts after the restart, the add-on checks your saved regular audio devices.
+1. Approve the Windows administrator prompt.
+2. Choose **Install** in the VB-Audio window.
+3. Restart Windows when the setup asks.
+4. Press **NVDA+9** again to check the virtual microphone and start sharing.
 
-If the driver is already installed, skip this step. You can also start setup from NVDA menu, Preferences, Settings, **I'M Screen Share**, **Set up included VB-Audio driver**. If audio is still silent, select your regular speakers or headphones under Windows Settings, System, Sound, Output.
+If an incomplete installation's setup window only offers **Remove**, restart after removing it and run setup again to choose Install. Already working driver installations are reused. If audio is silent after setup, select your usual speakers or headphones under Windows Settings, System, Sound, Output. The add-on checks your saved playback and microphone choices after the restart.
 
 ## Share
 
@@ -728,6 +765,14 @@ If friends say your desktop audio is quiet:
 Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Desktop volume for friends goes from 0 to 600 percent. Microphone volume goes from 0 to 400 percent. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
 
 Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
+
+## Changes in version 1.3.1
+
+- The setup now opens the VB-Audio window and tells you to choose **Install** there. Before, NVDA said setup would install on its own.
+- After setup, restart Windows, then press **NVDA+9** to check the Voicemeeter microphone. NVDA says if the driver is ready, missing or incomplete.
+- If the VB-Audio setup closes without installing, NVDA tells you to open setup again and choose **Install**.
+- If the VB-Audio setup only offers **Remove**, remove the incomplete driver, restart Windows, then run setup again and choose **Install**.
+- The settings button label is now "Set up included VB-Audio driver", with the S as the access key.
 
 ## Changes in version 1.3.0
 
