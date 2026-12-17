@@ -9,7 +9,7 @@ Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later. The add-
 - [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
 - [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
 
-Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.1.0. Each ZIP has the SHA-256 hash `ce5928f10b5f4699b5264c13d8fa30816973fcef3b8fa03e1ced382031c35550`.
+Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.2.0. Each ZIP has the SHA-256 hash `be69eb202574da0f8bb1acdd6a3a880af8ed9e789a6ebe1f55de4a1673ef6406`.
 
 ## Install
 
@@ -35,13 +35,23 @@ If the driver is already installed, skip this step. You can also start setup fro
 2. Choose the app with **NVDA+Shift+0**, then press **NVDA+9** to start or stop sharing.
 3. In Bloodwar, press **Alt+V**, wait a second, then press **Alt+V** again so the game reopens the microphone. Other apps may need their microphone set to Default or a rejoin of the call. If an app ignores the Windows input preference, select **Voicemeeter Out B1** inside that app while sharing, then return it to Default when finished.
 
+## Quiet desktop audio
+
+If friends say your desktop audio is quiet:
+
+- In NVDA menu, Preferences, Settings, **I'M Screen Share**, set **Desktop volume for friends** to about 250 percent. Adjust it with **NVDA+G** or **NVDA+Shift+G**.
+- Desktop sharing now goes up to 600 percent and limits loud peaks.
+- Your own playback level stays on its normal controls.
+- To turn up the whole incoming call in Bloodwar, press **Alt+Page Up** in the game. **Alt+Page Down** lowers it.
+- If a friend's voice is clear but their desktop audio is quiet, ask them to raise the desktop setting in their own add-on.
+
 ## Keyboard commands
 
 | Keys | Action |
 | --- | --- |
 | NVDA+9 | Toggle sharing. |
 | NVDA+Shift+9 | Cycle microphone only, desktop audio only, and both. |
-| NVDA+G / NVDA+Shift+G | Raise / lower the shared desktop volume. |
+| NVDA+G / NVDA+Shift+G | Raise / lower the shared desktop volume. Steps are 5 percent up to 150 percent, then 25 percent up to 600 percent. |
 | NVDA+V / NVDA+Shift+V | Raise / lower the shared microphone volume. |
 | NVDA+0 | Cycle microphones, including Windows default. |
 | NVDA+Shift+0 | Cycle running supported apps. |
@@ -50,9 +60,17 @@ If the driver is already installed, skip this step. You can also start setup fro
 
 ## Settings
 
-Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
+Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Desktop volume for friends goes from 0 to 600 percent. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
 
 Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
+
+## Changes in version 1.2.0
+
+- Shared desktop volume now goes up to 600 percent (was 150 percent).
+- The default desktop volume is now 100 percent (was 75 percent).
+- Loud desktop peaks are limited at high levels.
+- NVDA+G and NVDA+Shift+G change the desktop volume by 5 percent up to 150 percent, then by 25 percent up to 600 percent.
+- The help file and quick start have a new section about quiet desktop audio.
 
 ## Changes in version 1.1.0
 

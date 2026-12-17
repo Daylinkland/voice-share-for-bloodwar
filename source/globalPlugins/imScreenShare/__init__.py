@@ -92,7 +92,7 @@ class ScreenShareSettings(settingsDialogs.SettingsPanel):
         self.micLevel = helper.addLabeledControl("Microphone &volume for friends", wx.SpinCtrl,
                                                  min=0, max=150, initial=settings["micLevel"])
         self.desktopLevel = helper.addLabeledControl("&Desktop volume for friends", wx.SpinCtrl,
-                                                     min=0, max=150, initial=settings["desktopLevel"])
+                                                     min=0, max=600, initial=settings["desktopLevel"])
         self.refresh = helper.addItem(wx.Button(self, label="&Refresh devices and running apps"))
         self.refresh.Bind(wx.EVT_BUTTON, self.onRefresh)
         driver = helper.addItem(wx.Button(self, label="Set up included &VB-Audio driver"))
@@ -159,7 +159,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             "mode": "option(voice, desktop, both, default=voice)",
             "mic": "string(default='')", "output": "string(default='')",
             "micLevel": "integer(default=100, min=0, max=150)",
-            "desktopLevel": "integer(default=75, min=0, max=150)",
+            "desktopLevel": "integer(default=100, min=0, max=600)",
         }
         self.active = False
         self.transition = False
@@ -283,7 +283,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def adjust(self, key, delta, label):
         if not self.worker:
             return
-        level = max(0, min(150, self.settings[key] + delta))
+        limit = 600 if key == "desktopLevel" else 150
+        level = max(0, min(limit, self.settings[key] + delta))
         self.settings[key] = level
         self.sync(f"{label} {level} percent.")
 
@@ -350,11 +351,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
     @script(description="Raise the desktop volume friends hear", category=CATEGORY, gesture="kb:NVDA+g")
     def script_desktopUp(self, gesture):
-        self.adjust("desktopLevel", 5, "Shared desktop volume")
+        if self.worker:
+            step = 25 if self.settings["desktopLevel"] >= 150 else 5
+            self.adjust("desktopLevel", step, "Shared desktop volume")
 
     @script(description="Lower the desktop volume friends hear", category=CATEGORY, gesture="kb:NVDA+shift+g")
     def script_desktopDown(self, gesture):
-        self.adjust("desktopLevel", -5, "Shared desktop volume")
+        if self.worker:
+            step = 25 if self.settings["desktopLevel"] > 150 else 5
+            self.adjust("desktopLevel", -step, "Shared desktop volume")
 
     @script(description="Raise the microphone volume friends hear", category=CATEGORY, gesture="kb:NVDA+v")
     def script_micUp(self, gesture):

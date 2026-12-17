@@ -1,9 +1,9 @@
-I'M SCREEN SHARE FOR NVDA - ALL SOURCE CODE (VERSION 1.1.0)
+I'M SCREEN SHARE FOR NVDA - ALL SOURCE CODE (VERSION 1.2.0)
 
-Add-on: I'M Screen Share (imScreenShare), version 1.1.0, by Enzo Cerbo.
+Add-on: I'M Screen Share (imScreenShare), version 1.2.0, by Enzo Cerbo.
 Repository: https://github.com/Daylinkland/voice-share-for-bloodwar
 Release ZIP SHA-256 (both Windows 10 and Windows 11 ZIPs):
-ce5928f10b5f4699b5264c13d8fa30816973fcef3b8fa03e1ced382031c35550
+be69eb202574da0f8bb1acdd6a3a880af8ed9e789a6ebe1f55de4a1673ef6406
 
 This file holds all text files of the project in one place, with clear part labels,
 so an AI or a person can read the whole project at once.
@@ -16,7 +16,7 @@ The add-on also contains two binary files. They are not text and are not shown h
   https://www.voicemeeter.com/
 
 PARTS
-  PART 1: source/manifest.ini - Add-on manifest: name, version 1.1.0 and NVDA version range.
+  PART 1: source/manifest.ini - Add-on manifest: name, version 1.2.0 and NVDA version range.
   PART 2: source/globalPlugins/imScreenShare/__init__.py - NVDA add-on code: global plugin, keyboard commands, settings panel, included driver setup and engine control.
   PART 3: source/doc/en/readme.html - Help file shown inside the add-on.
   PART 4: source/doc/en/QUICK START.txt - Quick start guide inside the add-on.
@@ -33,13 +33,13 @@ PARTS
 ========================================================================
 PART 1: source/manifest.ini
 File: source/manifest.ini
-Purpose: Add-on manifest: name, version 1.1.0 and NVDA version range.
+Purpose: Add-on manifest: name, version 1.2.0 and NVDA version range.
 ----- BEGIN FILE: source/manifest.ini -----
 name = imScreenShare
 summary = "I'M Screen Share"
 description = "Keyboard and spoken controls for sending microphone and desktop audio to Bloodwar and other voice-chat apps."
 author = "Enzo Cerbo"
-version = 1.1.0
+version = 1.2.0
 minimumNVDAVersion = 2025.3
 lastTestedNVDAVersion = 2026.3
 docFileName = readme.html
@@ -144,7 +144,7 @@ class ScreenShareSettings(settingsDialogs.SettingsPanel):
         self.micLevel = helper.addLabeledControl("Microphone &volume for friends", wx.SpinCtrl,
                                                  min=0, max=150, initial=settings["micLevel"])
         self.desktopLevel = helper.addLabeledControl("&Desktop volume for friends", wx.SpinCtrl,
-                                                     min=0, max=150, initial=settings["desktopLevel"])
+                                                     min=0, max=600, initial=settings["desktopLevel"])
         self.refresh = helper.addItem(wx.Button(self, label="&Refresh devices and running apps"))
         self.refresh.Bind(wx.EVT_BUTTON, self.onRefresh)
         driver = helper.addItem(wx.Button(self, label="Set up included &VB-Audio driver"))
@@ -211,7 +211,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             "mode": "option(voice, desktop, both, default=voice)",
             "mic": "string(default='')", "output": "string(default='')",
             "micLevel": "integer(default=100, min=0, max=150)",
-            "desktopLevel": "integer(default=75, min=0, max=150)",
+            "desktopLevel": "integer(default=100, min=0, max=600)",
         }
         self.active = False
         self.transition = False
@@ -335,7 +335,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     def adjust(self, key, delta, label):
         if not self.worker:
             return
-        level = max(0, min(150, self.settings[key] + delta))
+        limit = 600 if key == "desktopLevel" else 150
+        level = max(0, min(limit, self.settings[key] + delta))
         self.settings[key] = level
         self.sync(f"{label} {level} percent.")
 
@@ -402,11 +403,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
     @script(description="Raise the desktop volume friends hear", category=CATEGORY, gesture="kb:NVDA+g")
     def script_desktopUp(self, gesture):
-        self.adjust("desktopLevel", 5, "Shared desktop volume")
+        if self.worker:
+            step = 25 if self.settings["desktopLevel"] >= 150 else 5
+            self.adjust("desktopLevel", step, "Shared desktop volume")
 
     @script(description="Lower the desktop volume friends hear", category=CATEGORY, gesture="kb:NVDA+shift+g")
     def script_desktopDown(self, gesture):
-        self.adjust("desktopLevel", -5, "Shared desktop volume")
+        if self.worker:
+            step = 25 if self.settings["desktopLevel"] > 150 else 5
+            self.adjust("desktopLevel", -step, "Shared desktop volume")
 
     @script(description="Raise the microphone volume friends hear", category=CATEGORY, gesture="kb:NVDA+v")
     def script_micUp(self, gesture):
@@ -477,6 +482,12 @@ to rebind the commands if another extension uses those shortcuts.</p>
 <p>Desktop mode sends desktop audio, including NVDA, incoming chat and
 notifications. Follow Windows playback is the default and lets Windows
 handle headphone changes. A specific playback choice applies only while sharing.</p>
+<h2>Quiet shared audio</h2>
+<p>Try 250 percent for outgoing desktop audio and adjust from there.
+The range extends to 600 percent, with a limiter for loud peaks.
+In Bloodwar, Alt+Page Up raises incoming call volume and Alt+Page Down
+lowers it. When only a friend's desktop is quiet, ask that friend to turn
+up their outgoing desktop setting.</p>
 </html>
 ----- END FILE: source/doc/en/readme.html -----
 
@@ -541,6 +552,15 @@ previous available device on stop. Shared volumes do not change how loud
 your own headphones or speakers are. Keep the previous desktop Voice
 Share controller closed while using the add-on.
 
+
+QUIET DESKTOP AUDIO
+In NVDA Settings, I'M Screen Share, set Desktop volume for friends to about
+250 percent and adjust with NVDA+G or NVDA+Shift+G. Desktop sharing can now
+go up to 600 percent and limits loud peaks. Your own playback level stays
+on its normal controls. To turn up the entire incoming call in Bloodwar,
+press Alt+Page Up in the game. Alt+Page Down lowers it. If a friend's
+voice is clear but their desktop audio is quiet, ask them to raise the
+desktop setting in their own add-on.
 ----- END FILE: source/doc/en/QUICK START.txt -----
 
 ========================================================================
@@ -604,6 +624,15 @@ previous available device on stop. Shared volumes do not change how loud
 your own headphones or speakers are. Keep the previous desktop Voice
 Share controller closed while using the add-on.
 
+
+QUIET DESKTOP AUDIO
+In NVDA Settings, I'M Screen Share, set Desktop volume for friends to about
+250 percent and adjust with NVDA+G or NVDA+Shift+G. Desktop sharing can now
+go up to 600 percent and limits loud peaks. Your own playback level stays
+on its normal controls. To turn up the entire incoming call in Bloodwar,
+press Alt+Page Up in the game. Alt+Page Down lowers it. If a friend's
+voice is clear but their desktop audio is quiet, ask them to raise the
+desktop setting in their own add-on.
 ----- END FILE: QUICK START.txt -----
 
 ========================================================================
@@ -622,7 +651,7 @@ Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later. The add-
 - [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
 - [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
 
-Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.1.0. Each ZIP has the SHA-256 hash `ce5928f10b5f4699b5264c13d8fa30816973fcef3b8fa03e1ced382031c35550`.
+Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.2.0. Each ZIP has the SHA-256 hash `be69eb202574da0f8bb1acdd6a3a880af8ed9e789a6ebe1f55de4a1673ef6406`.
 
 ## Install
 
@@ -648,13 +677,23 @@ If the driver is already installed, skip this step. You can also start setup fro
 2. Choose the app with **NVDA+Shift+0**, then press **NVDA+9** to start or stop sharing.
 3. In Bloodwar, press **Alt+V**, wait a second, then press **Alt+V** again so the game reopens the microphone. Other apps may need their microphone set to Default or a rejoin of the call. If an app ignores the Windows input preference, select **Voicemeeter Out B1** inside that app while sharing, then return it to Default when finished.
 
+## Quiet desktop audio
+
+If friends say your desktop audio is quiet:
+
+- In NVDA menu, Preferences, Settings, **I'M Screen Share**, set **Desktop volume for friends** to about 250 percent. Adjust it with **NVDA+G** or **NVDA+Shift+G**.
+- Desktop sharing now goes up to 600 percent and limits loud peaks.
+- Your own playback level stays on its normal controls.
+- To turn up the whole incoming call in Bloodwar, press **Alt+Page Up** in the game. **Alt+Page Down** lowers it.
+- If a friend's voice is clear but their desktop audio is quiet, ask them to raise the desktop setting in their own add-on.
+
 ## Keyboard commands
 
 | Keys | Action |
 | --- | --- |
 | NVDA+9 | Toggle sharing. |
 | NVDA+Shift+9 | Cycle microphone only, desktop audio only, and both. |
-| NVDA+G / NVDA+Shift+G | Raise / lower the shared desktop volume. |
+| NVDA+G / NVDA+Shift+G | Raise / lower the shared desktop volume. Steps are 5 percent up to 150 percent, then 25 percent up to 600 percent. |
 | NVDA+V / NVDA+Shift+V | Raise / lower the shared microphone volume. |
 | NVDA+0 | Cycle microphones, including Windows default. |
 | NVDA+Shift+0 | Cycle running supported apps. |
@@ -663,9 +702,17 @@ If the driver is already installed, skip this step. You can also start setup fro
 
 ## Settings
 
-Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
+Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Desktop volume for friends goes from 0 to 600 percent. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
 
 Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
+
+## Changes in version 1.2.0
+
+- Shared desktop volume now goes up to 600 percent (was 150 percent).
+- The default desktop volume is now 100 percent (was 75 percent).
+- Loud desktop peaks are limited at high levels.
+- NVDA+G and NVDA+Shift+G change the desktop volume by 5 percent up to 150 percent, then by 25 percent up to 600 percent.
+- The help file and quick start have a new section about quiet desktop audio.
 
 ## Changes in version 1.1.0
 

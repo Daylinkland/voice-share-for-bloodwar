@@ -54,3 +54,12 @@ previous available device on stop. Shared volumes do not change how loud
 your own headphones or speakers are. Keep the previous desktop Voice
 Share controller closed while using the add-on.
 
+
+QUIET DESKTOP AUDIO
+In NVDA Settings, I'M Screen Share, set Desktop volume for friends to about
+250 percent and adjust with NVDA+G or NVDA+Shift+G. Desktop sharing can now
+go up to 600 percent and limits loud peaks. Your own playback level stays
+on its normal controls. To turn up the entire incoming call in Bloodwar,
+press Alt+Page Up in the game. Alt+Page Down lowers it. If a friend's
+voice is clear but their desktop audio is quiet, ask them to raise the
+desktop setting in their own add-on.
