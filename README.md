@@ -9,7 +9,7 @@ Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later. The add-
 - [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
 - [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
 
-Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.2.0. Each ZIP has the SHA-256 hash `be69eb202574da0f8bb1acdd6a3a880af8ed9e789a6ebe1f55de4a1673ef6406`.
+Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.3.0. Each ZIP has the SHA-256 hash `8c4b44916defd654cda6e14edeafbe217c30f185b002997baca067893e4dafe5`.
 
 ## Install
 
@@ -45,6 +45,13 @@ If friends say your desktop audio is quiet:
 - To turn up the whole incoming call in Bloodwar, press **Alt+Page Up** in the game. **Alt+Page Down** lowers it.
 - If a friend's voice is clear but their desktop audio is quiet, ask them to raise the desktop setting in their own add-on.
 
+## Louder microphone
+
+- **NVDA+Alt+V** raises and **NVDA+Alt+Shift+V** lowers the microphone volume friends hear.
+- Microphone volume goes from 0 to 400 percent.
+- Use microphone or both mode. In desktop-only mode the microphone is off, and NVDA says so when you change the microphone volume.
+- If the add-on cannot apply a volume change, it puts the old value back.
+
 ## Keyboard commands
 
 | Keys | Action |
@@ -52,7 +59,7 @@ If friends say your desktop audio is quiet:
 | NVDA+9 | Toggle sharing. |
 | NVDA+Shift+9 | Cycle microphone only, desktop audio only, and both. |
 | NVDA+G / NVDA+Shift+G | Raise / lower the shared desktop volume. Steps are 5 percent up to 150 percent, then 25 percent up to 600 percent. |
-| NVDA+V / NVDA+Shift+V | Raise / lower the shared microphone volume. |
+| NVDA+Alt+V / NVDA+Alt+Shift+V | Raise / lower the shared microphone volume. Steps are 10 percent up to 150 percent, then 25 percent up to 400 percent. |
 | NVDA+0 | Cycle microphones, including Windows default. |
 | NVDA+Shift+0 | Cycle running supported apps. |
 | NVDA+Minus | Cycle the local playback device used while sharing. |
@@ -60,9 +67,17 @@ If friends say your desktop audio is quiet:
 
 ## Settings
 
-Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Desktop volume for friends goes from 0 to 600 percent. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
+Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Desktop volume for friends goes from 0 to 600 percent. Microphone volume goes from 0 to 400 percent. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
 
 Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
+
+## Changes in version 1.3.0
+
+- Shared microphone volume now goes up to 400 percent (was 150 percent).
+- The microphone volume keys are now **NVDA+Alt+V** and **NVDA+Alt+Shift+V** (were NVDA+V and NVDA+Shift+V).
+- The microphone volume steps are 10 percent up to 150 percent, then 25 percent up to 400 percent.
+- NVDA now says when you change microphone volume in desktop-only mode, because the microphone is off then.
+- If the add-on cannot apply a volume change, it puts the old value back.
 
 ## Changes in version 1.2.0
 

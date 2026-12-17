@@ -90,7 +90,7 @@ class ScreenShareSettings(settingsDialogs.SettingsPanel):
         self.extra = helper.addLabeledControl("&Extra game executable names, separated by commas", wx.TextCtrl,
                                               value=settings["extra"])
         self.micLevel = helper.addLabeledControl("Microphone &volume for friends", wx.SpinCtrl,
-                                                 min=0, max=150, initial=settings["micLevel"])
+                                                 min=0, max=400, initial=settings["micLevel"])
         self.desktopLevel = helper.addLabeledControl("&Desktop volume for friends", wx.SpinCtrl,
                                                      min=0, max=600, initial=settings["desktopLevel"])
         self.refresh = helper.addItem(wx.Button(self, label="&Refresh devices and running apps"))
@@ -158,7 +158,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             "app": "string(default=bloodwar)", "extra": "string(default='')",
             "mode": "option(voice, desktop, both, default=voice)",
             "mic": "string(default='')", "output": "string(default='')",
-            "micLevel": "integer(default=100, min=0, max=150)",
+            "micLevel": "integer(default=100, min=0, max=400)",
             "desktopLevel": "integer(default=100, min=0, max=600)",
         }
         self.active = False
@@ -266,7 +266,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self.callbacks[self.next_id] = callback
         self.worker.send({"id": self.next_id, "command": command, **payload})
 
-    def sync(self, spoken):
+    def sync(self, spoken, *, on_failure=None):
         if not self.active:
             ui.message(spoken)
             return
@@ -277,16 +277,26 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                 else:
                     ui.message(spoken)
             else:
-                ui.message(f"Sharing stopped. {result['error']}")
+                if on_failure:
+                    on_failure()
+                prefix = "Change could not be applied." if result.get("active") else "Sharing stopped."
+                ui.message(f"{prefix} {result['error']}")
         self.request("update", finished, settings=self.snapshot())
 
     def adjust(self, key, delta, label):
         if not self.worker:
             return
-        limit = 600 if key == "desktopLevel" else 150
-        level = max(0, min(limit, self.settings[key] + delta))
+        limit = 600 if key == "desktopLevel" else 400
+        previous = self.settings[key]
+        level = max(0, min(limit, previous + delta))
         self.settings[key] = level
-        self.sync(f"{label} {level} percent.")
+        def restore():
+            if self.settings[key] == level:
+                self.settings[key] = previous
+        note = ""
+        if key == "micLevel" and self.active and self.settings["mode"] == "desktop":
+            note = " The microphone is off in desktop-only mode."
+        self.sync(f"{label} {level} percent.{note}", on_failure=restore)
 
     def cycle(self, key, list_key, default, prefix):
         if not self.worker:
@@ -361,13 +371,17 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             step = 25 if self.settings["desktopLevel"] > 150 else 5
             self.adjust("desktopLevel", -step, "Shared desktop volume")
 
-    @script(description="Raise the microphone volume friends hear", category=CATEGORY, gesture="kb:NVDA+v")
+    @script(description="Raise the microphone volume friends hear", category=CATEGORY, gesture="kb:NVDA+alt+v")
     def script_micUp(self, gesture):
-        self.adjust("micLevel", 5, "Shared microphone volume")
+        if self.worker:
+            step = 25 if self.settings["micLevel"] >= 150 else 10
+            self.adjust("micLevel", step, "Shared microphone volume")
 
-    @script(description="Lower the microphone volume friends hear", category=CATEGORY, gesture="kb:NVDA+shift+v")
+    @script(description="Lower the microphone volume friends hear", category=CATEGORY, gesture="kb:NVDA+alt+shift+v")
     def script_micDown(self, gesture):
-        self.adjust("micLevel", -5, "Shared microphone volume")
+        if self.worker:
+            step = 25 if self.settings["micLevel"] > 150 else 10
+            self.adjust("micLevel", -step, "Shared microphone volume")
 
     @script(description="Cycle available microphones", category=CATEGORY, gesture="kb:NVDA+0")
     def script_microphone(self, gesture):

@@ -32,7 +32,8 @@ Keyboard commands
 NVDA+9: toggle sharing.
 NVDA+Shift+9: cycle microphone only, desktop audio only, and both.
 NVDA+G / NVDA+Shift+G: raise / lower the shared desktop volume.
-NVDA+V / NVDA+Shift+V: raise / lower the shared microphone volume.
+NVDA+Alt+V / NVDA+Alt+Shift+V: raise / lower your shared microphone volume.
+Microphone volume runs from 0 to 400 percent. Use microphone or both mode.
 NVDA+0: cycle microphones, including Windows default.
 NVDA+Shift+0: cycle running supported apps.
 NVDA+Minus: cycle the local playback device used while sharing.
