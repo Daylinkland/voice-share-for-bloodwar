@@ -1,19 +1,23 @@
-I'M SCREEN SHARE FOR NVDA - ALL SOURCE CODE
+I'M SCREEN SHARE FOR NVDA - ALL SOURCE CODE (VERSION 1.1.0)
 
-Add-on: I'M Screen Share (imScreenShare), version 1.0.1, by Enzo Cerbo.
+Add-on: I'M Screen Share (imScreenShare), version 1.1.0, by Enzo Cerbo.
 Repository: https://github.com/Daylinkland/voice-share-for-bloodwar
 Release ZIP SHA-256 (both Windows 10 and Windows 11 ZIPs):
-5ac3b02e808b2a442f11eb54338dc875de3645bedd244fbe79bee1ecefae63e5
+ce5928f10b5f4699b5264c13d8fa30816973fcef3b8fa03e1ced382031c35550
 
 This file holds all text files of the project in one place, with clear part labels,
 so an AI or a person can read the whole project at once.
-The add-on also contains a compiled audio engine, ScreenShareEngine.exe. It is a
-binary and is not shown here. Its source comes from the earlier Voice Share engine
-in the git history of this repository.
+
+The add-on also contains two binary files. They are not text and are not shown here:
+- globalPlugins/imScreenShare/ScreenShareEngine.exe - the compiled audio engine. Its
+  source comes from the earlier Voice Share engine in the git history of this repo.
+- globalPlugins/imScreenShare/VoicemeeterSetup_v1134.zip - the Voicemeeter Standard
+  1.1.3.4 setup from VB-Audio, included unchanged. It is donationware from
+  https://www.voicemeeter.com/
 
 PARTS
-  PART 1: source/manifest.ini - Add-on manifest: name, version and NVDA version range.
-  PART 2: source/globalPlugins/imScreenShare/__init__.py - NVDA add-on code: global plugin, keyboard commands, settings panel and engine control.
+  PART 1: source/manifest.ini - Add-on manifest: name, version 1.1.0 and NVDA version range.
+  PART 2: source/globalPlugins/imScreenShare/__init__.py - NVDA add-on code: global plugin, keyboard commands, settings panel, included driver setup and engine control.
   PART 3: source/doc/en/readme.html - Help file shown inside the add-on.
   PART 4: source/doc/en/QUICK START.txt - Quick start guide inside the add-on.
   PART 5: QUICK START.txt - Quick start guide shipped beside the add-on in the ZIP.
@@ -29,13 +33,13 @@ PARTS
 ========================================================================
 PART 1: source/manifest.ini
 File: source/manifest.ini
-Purpose: Add-on manifest: name, version and NVDA version range.
+Purpose: Add-on manifest: name, version 1.1.0 and NVDA version range.
 ----- BEGIN FILE: source/manifest.ini -----
 name = imScreenShare
 summary = "I'M Screen Share"
 description = "Keyboard and spoken controls for sending microphone and desktop audio to Bloodwar and other voice-chat apps."
 author = "Enzo Cerbo"
-version = 1.0.1
+version = 1.1.0
 minimumNVDAVersion = 2025.3
 lastTestedNVDAVersion = 2026.3
 docFileName = readme.html
@@ -44,10 +48,11 @@ docFileName = readme.html
 ========================================================================
 PART 2: source/globalPlugins/imScreenShare/__init__.py
 File: source/globalPlugins/imScreenShare/__init__.py
-Purpose: NVDA add-on code: global plugin, keyboard commands, settings panel and engine control.
+Purpose: NVDA add-on code: global plugin, keyboard commands, settings panel, included driver setup and engine control.
 ----- BEGIN FILE: source/globalPlugins/imScreenShare/__init__.py -----
 """NVDA controls for sharing audio to a game or voice-chat application."""
 import json
+import os
 from pathlib import Path
 from queue import Queue
 import subprocess
@@ -56,6 +61,7 @@ from threading import Thread
 import config
 import globalPluginHandler
 import globalVars
+import gui
 from gui import guiHelper, settingsDialogs
 from logHandler import log
 from scriptHandler import script
@@ -66,6 +72,7 @@ SECTION = "imScreenShare"
 CATEGORY = "I'M Screen Share"
 MODES = (("voice", "Microphone only"), ("desktop", "Desktop audio only"), ("both", "Microphone and desktop audio"))
 EXE = Path(__file__).parent / "ScreenShareEngine.exe"
+DRIVER_RECOVERY = Path(os.environ["LOCALAPPDATA"]) / "IM Screen Share" / "driver-setup.json"
 PLUGIN = None
 
 
@@ -140,6 +147,8 @@ class ScreenShareSettings(settingsDialogs.SettingsPanel):
                                                      min=0, max=150, initial=settings["desktopLevel"])
         self.refresh = helper.addItem(wx.Button(self, label="&Refresh devices and running apps"))
         self.refresh.Bind(wx.EVT_BUTTON, self.onRefresh)
+        driver = helper.addItem(wx.Button(self, label="Set up included &VB-Audio driver"))
+        driver.Bind(wx.EVT_BUTTON, lambda _: PLUGIN.confirm_driver(self) if PLUGIN else None)
         self.options = {}
         self.populate({}, {key: settings[key] for key in ("mic", "output", "app")})
         self.onRefresh()
@@ -212,6 +221,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         PLUGIN = self
         settingsDialogs.NVDASettingsDialog.categoryClasses.append(ScreenShareSettings)
         log.info("IM Screen Share: loaded with sharing off")
+        if DRIVER_RECOVERY.is_file():
+            wx.CallLater(2000, self.recover_driver)
 
     def terminate(self):
         global PLUGIN
@@ -222,6 +233,58 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self.callbacks.clear()
             PLUGIN = None
         super().terminate()
+
+    def recover_driver(self, attempts=3):
+        if not self.worker or self.active or not DRIVER_RECOVERY.is_file():
+            return
+
+        def finished(result):
+            if not result["ok"]:
+                log.warning("Screen Share playback recovery failed: %s", result["error"])
+            elif result.get("restored"):
+                ui.message("Screen Share restored your usual Windows audio.")
+            if result.get("recoveryPending") or not result["ok"]:
+                if attempts > 1:
+                    wx.CallLater(1500, self.recover_driver, attempts - 1)
+                else:
+                    ui.message("Screen Share could not restore every audio device. Check your speakers or headphones in Windows Sound settings.")
+
+        self.request("recover-driver-setup", finished)
+
+    def confirm_driver(self, parent=None):
+        if self.transition or self.active:
+            ui.message("Stop sharing and wait for Screen Share to finish before setting up the driver.")
+            return
+        self.transition = True
+        try:
+            choice = gui.messageBox(
+                "Install the Voicemeeter Standard audio driver included in this add-on? "
+                "Windows will ask for administrator approval. Restart Windows when setup finishes. "
+                "The add-on saves your regular playback and microphone devices. "
+                "Voicemeeter is donationware from VB-Audio. Contributions are welcome at www.voicemeeter.com.",
+                "Set up Screen Share audio", wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent,
+            )
+        finally:
+            self.transition = False
+        if choice != wx.YES:
+            return
+        self.transition = True
+
+        def finished(result):
+            self.transition = False
+            if not result["ok"]:
+                ui.message(f"Driver setup: {result['error']}")
+            elif result.get("canceled"):
+                ui.message("Driver setup canceled.")
+            elif result.get("restartRequired"):
+                ui.message("Driver setup finished. Restart Windows before starting Screen Share.")
+            elif result.get("recoveryPending"):
+                ui.message("Reconnect your usual Windows audio device before starting Screen Share.")
+            else:
+                ui.message("The Voicemeeter audio driver is already installed.")
+
+        self.request("install-driver", finished)
+        ui.message("Starting VB-Audio setup. Listen for the Windows administrator approval prompt.")
 
     def receive(self, result):
         if not self.worker:
@@ -309,6 +372,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self.transition = False
             if not result["ok"]:
                 ui.message(f"Screen Share: {result['error']}")
+            elif result.get("needsDriver"):
+                self.confirm_driver()
+            elif result.get("restartRequired"):
+                ui.message("Restart Windows to finish installing the included VB-Audio driver.")
+            elif result.get("recoveryPending"):
+                ui.message("Reconnect your usual Windows audio device before sharing.")
             elif starting:
                 label = dict(MODES)[selected["mode"]]
                 detail = " Press Alt V twice in Bloodwar to refresh its microphone." if result["app"] == "Bloodwar" else " Rejoin voice chat if needed."
@@ -377,8 +446,16 @@ Purpose: Help file shown inside the add-on.
 <html lang="en"><meta charset="utf-8"><title>I'M Screen Share Help</title>
 <h1>I'M Screen Share</h1>
 <p>Share microphone and desktop audio to Bloodwar or another supported
-voice-chat app using NVDA. Voicemeeter Standard is provided separately by
-<a href="https://vb-audio.com/Voicemeeter/">VB-Audio</a> as donationware.</p>
+voice-chat app using NVDA. The add-on includes Voicemeeter Standard from
+<a href="https://www.voicemeeter.com/">VB-Audio</a>. It is donationware.
+Contributions are welcome.</p>
+<h2>First-time driver setup</h2>
+<p>Press NVDA+9 and choose Yes if NVDA offers to install the included
+VB-Audio driver. Approve the Windows administrator prompt and restart
+Windows when setup finishes. The add-on checks your saved Windows audio
+devices when NVDA restarts after the installation. Existing compatible
+driver installations are reused. The setup button is also in Preferences,
+Settings, I'M Screen Share.</p>
 <h2>Start and stop sharing</h2>
 <p>Join a call and press NVDA+9. Sharing starts off whenever NVDA loads.
 In Bloodwar, press Alt+V, wait a second, then press Alt+V again to refresh the
@@ -412,11 +489,22 @@ I'M SCREEN SHARE FOR NVDA
 
 Install
 Extract your Windows ZIP. Open IM Screen Share.nvda-addon with NVDA
-running, accept the NVDA add-on prompt, then restart NVDA. It starts
-with sharing off. The Voicemeeter mixer runs in the background. Requires 64-bit Windows 10 22H2 or Windows 11, NVDA
-2025.3 or later, and a separately installed copy of Voicemeeter Standard.
-The add-on has no installer for Voicemeeter and adds no startup entries.
-Voicemeeter is donationware from VB-Audio, https://vb-audio.com/Voicemeeter/.
+running, accept the NVDA add-on prompt, then restart NVDA. Sharing starts
+off. Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later.
+The Voicemeeter mixer stays in the background.
+
+The first time you press NVDA+9, the add-on offers to install the included
+Voicemeeter Standard driver if it is missing. No separate download is
+needed. Choose Yes, approve the Windows administrator prompt, and restart
+Windows when NVDA says setup is finished. The add-on checks your saved
+regular audio devices when NVDA starts after that restart. If the driver
+is already installed, skip this step. You can also start setup from
+NVDA Preferences, Settings, I'M Screen Share, Set up included VB-Audio driver.
+If audio is still silent, select your regular speakers or headphones under
+Windows Settings, System, Sound, Output.
+
+Voicemeeter Standard 1.1.3.4 comes from VB-Audio,
+https://www.voicemeeter.com/. It is donationware. Contributions are welcome.
 
 Share
 Open Bloodwar or another supported chat app. Join a voice call first.
@@ -464,11 +552,22 @@ I'M SCREEN SHARE FOR NVDA
 
 Install
 Extract your Windows ZIP. Open IM Screen Share.nvda-addon with NVDA
-running, accept the NVDA add-on prompt, then restart NVDA. It starts
-with sharing off. The Voicemeeter mixer runs in the background. Requires 64-bit Windows 10 22H2 or Windows 11, NVDA
-2025.3 or later, and a separately installed copy of Voicemeeter Standard.
-The add-on has no installer for Voicemeeter and adds no startup entries.
-Voicemeeter is donationware from VB-Audio, https://vb-audio.com/Voicemeeter/.
+running, accept the NVDA add-on prompt, then restart NVDA. Sharing starts
+off. Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later.
+The Voicemeeter mixer stays in the background.
+
+The first time you press NVDA+9, the add-on offers to install the included
+Voicemeeter Standard driver if it is missing. No separate download is
+needed. Choose Yes, approve the Windows administrator prompt, and restart
+Windows when NVDA says setup is finished. The add-on checks your saved
+regular audio devices when NVDA starts after that restart. If the driver
+is already installed, skip this step. You can also start setup from
+NVDA Preferences, Settings, I'M Screen Share, Set up included VB-Audio driver.
+If audio is still silent, select your regular speakers or headphones under
+Windows Settings, System, Sound, Output.
+
+Voicemeeter Standard 1.1.3.4 comes from VB-Audio,
+https://www.voicemeeter.com/. It is donationware. Contributions are welcome.
 
 Share
 Open Bloodwar or another supported chat app. Join a voice call first.
@@ -516,21 +615,32 @@ Purpose: Project README for GitHub.
 
 Share your microphone, desktop audio, or both in Bloodwar and other voice-chat apps, using NVDA keyboard commands and spoken feedback.
 
-Requires 64-bit Windows 10 22H2 or Windows 11, NVDA 2025.3 or later, and a separately installed copy of Voicemeeter Standard. Voicemeeter is donationware from [VB-Audio](https://vb-audio.com/Voicemeeter/). The add-on has no installer for Voicemeeter and adds no startup entries.
+Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later. The add-on includes the Voicemeeter Standard audio driver (version 1.1.3.4), so no separate Voicemeeter download is needed. Voicemeeter is donationware from [VB-Audio](https://www.voicemeeter.com/). Contributions are welcome.
 
 ## Download
 
 - [IM Screen Share NVDA - Windows 10.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2010.zip)
 - [IM Screen Share NVDA - Windows 11.zip](IM%20Screen%20Share%20NVDA%20-%20Windows%2011.zip)
 
-Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.0.1. Each ZIP has the SHA-256 hash `5ac3b02e808b2a442f11eb54338dc875de3645bedd244fbe79bee1ecefae63e5`.
+Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, version 1.1.0. Each ZIP has the SHA-256 hash `ce5928f10b5f4699b5264c13d8fa30816973fcef3b8fa03e1ced382031c35550`.
 
 ## Install
 
 1. Extract your Windows ZIP.
 2. With NVDA running, open **IM Screen Share.nvda-addon**.
 3. Accept the NVDA add-on prompt, then restart NVDA.
-4. The add-on starts with sharing off. The Voicemeeter mixer runs in the background.
+4. The add-on starts with sharing off. The Voicemeeter mixer runs in the background. The add-on adds no startup entries.
+
+## First-time driver setup
+
+The first time you press **NVDA+9**, the add-on offers to install the included Voicemeeter Standard driver if it is missing.
+
+1. Choose **Yes**.
+2. Approve the Windows administrator prompt.
+3. Restart Windows when NVDA says setup is finished.
+4. When NVDA starts after the restart, the add-on checks your saved regular audio devices.
+
+If the driver is already installed, skip this step. You can also start setup from NVDA menu, Preferences, Settings, **I'M Screen Share**, **Set up included VB-Audio driver**. If audio is still silent, select your regular speakers or headphones under Windows Settings, System, Sound, Output.
 
 ## Share
 
@@ -553,29 +663,39 @@ Both ZIP files contain the same add-on package, `IM Screen Share.nvda-addon`, ve
 
 ## Settings
 
-Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
+Open NVDA menu, Preferences, Settings, **I'M Screen Share**. Choose a microphone, sharing mode, playback device, app, or the two outgoing volumes. The panel also has the **Set up included VB-Audio driver** button. Add other games by entering their exact executable names separated by commas. Bloodwar, Discord, TeamSpeak and Mumble are listed when running. Games that bypass the Windows app microphone preference may require manual input selection. Rebind shortcuts under Preferences, Input Gestures, **I'M Screen Share**.
 
 Desktop mode sends sound only. It includes screen reader speech, notifications and incoming chat, which your friends may hear as an echo. **Follow Windows Playback** uses your usual headphones or speakers. A specific playback choice applies only during sharing, and the add-on restores the previous available device on stop. Shared volumes do not change how loud your own headphones or speakers are. Keep the previous desktop Voice Share controller closed while using the add-on.
+
+## Changes in version 1.1.0
+
+- The add-on now includes the Voicemeeter Standard 1.1.3.4 setup, so you do not need a separate download.
+- NVDA+9 offers to install the driver on first use if it is missing.
+- A **Set up included VB-Audio driver** button is in the add-on settings.
+- After a driver setup, NVDA checks and restores your usual Windows audio devices.
 
 ## Source code
 
 Read the [all-in-one source file](ALL%20SOURCE%20CODE%20-%20IM%20SCREEN%20SHARE%20NVDA.txt) or [view it as raw text](https://raw.githubusercontent.com/Daylinkland/voice-share-for-bloodwar/main/ALL%20SOURCE%20CODE%20-%20IM%20SCREEN%20SHARE%20NVDA.txt).
 
-The `source` folder holds the files from inside `IM Screen Share.nvda-addon`:
+The `source` folder holds the text files from inside `IM Screen Share.nvda-addon`:
 
 - `manifest.ini` - add-on name, version and NVDA version range.
-- `globalPlugins/imScreenShare/__init__.py` - NVDA commands, settings panel and engine control.
+- `globalPlugins/imScreenShare/__init__.py` - NVDA commands, settings panel, driver setup and engine control.
 - `doc/en/readme.html` - the help file inside the add-on.
 - `doc/en/QUICK START.txt` - quick start guide inside the add-on.
 - `LICENSE` and `licenses/` - licence and third-party notices.
 
-The add-on also contains `ScreenShareEngine.exe`, the audio engine. It is a compiled program, not source text. Its source comes from the earlier Voice Share engine, which is still in the git history of this repository.
+The add-on also contains two binary files that are not source text:
 
-To repackage the add-on, place the `source` files and `ScreenShareEngine.exe` in the same folder layout and ZIP them with the `.nvda-addon` file extension.
+- `globalPlugins/imScreenShare/ScreenShareEngine.exe` - the audio engine. Its source comes from the earlier Voice Share engine, which is still in the git history of this repository.
+- `globalPlugins/imScreenShare/VoicemeeterSetup_v1134.zip` - the VB-Audio Voicemeeter Standard 1.1.3.4 setup, included unchanged from VB-Audio.
+
+To repackage the add-on, place the `source` files and the two binary files in the same folder layout and ZIP them with the `.nvda-addon` file extension.
 
 ## License
 
-I'M Screen Share is distributed under the [MIT License](source/LICENSE).
+I'M Screen Share is distributed under the [MIT License](source/LICENSE). Voicemeeter is made by VB-Audio and has its own terms.
 ----- END FILE: README.md -----
 
 ========================================================================

@@ -1,5 +1,6 @@
 """NVDA controls for sharing audio to a game or voice-chat application."""
 import json
+import os
 from pathlib import Path
 from queue import Queue
 import subprocess
@@ -8,6 +9,7 @@ from threading import Thread
 import config
 import globalPluginHandler
 import globalVars
+import gui
 from gui import guiHelper, settingsDialogs
 from logHandler import log
 from scriptHandler import script
@@ -18,6 +20,7 @@ SECTION = "imScreenShare"
 CATEGORY = "I'M Screen Share"
 MODES = (("voice", "Microphone only"), ("desktop", "Desktop audio only"), ("both", "Microphone and desktop audio"))
 EXE = Path(__file__).parent / "ScreenShareEngine.exe"
+DRIVER_RECOVERY = Path(os.environ["LOCALAPPDATA"]) / "IM Screen Share" / "driver-setup.json"
 PLUGIN = None
 
 
@@ -92,6 +95,8 @@ class ScreenShareSettings(settingsDialogs.SettingsPanel):
                                                      min=0, max=150, initial=settings["desktopLevel"])
         self.refresh = helper.addItem(wx.Button(self, label="&Refresh devices and running apps"))
         self.refresh.Bind(wx.EVT_BUTTON, self.onRefresh)
+        driver = helper.addItem(wx.Button(self, label="Set up included &VB-Audio driver"))
+        driver.Bind(wx.EVT_BUTTON, lambda _: PLUGIN.confirm_driver(self) if PLUGIN else None)
         self.options = {}
         self.populate({}, {key: settings[key] for key in ("mic", "output", "app")})
         self.onRefresh()
@@ -164,6 +169,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         PLUGIN = self
         settingsDialogs.NVDASettingsDialog.categoryClasses.append(ScreenShareSettings)
         log.info("IM Screen Share: loaded with sharing off")
+        if DRIVER_RECOVERY.is_file():
+            wx.CallLater(2000, self.recover_driver)
 
     def terminate(self):
         global PLUGIN
@@ -174,6 +181,58 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self.callbacks.clear()
             PLUGIN = None
         super().terminate()
+
+    def recover_driver(self, attempts=3):
+        if not self.worker or self.active or not DRIVER_RECOVERY.is_file():
+            return
+
+        def finished(result):
+            if not result["ok"]:
+                log.warning("Screen Share playback recovery failed: %s", result["error"])
+            elif result.get("restored"):
+                ui.message("Screen Share restored your usual Windows audio.")
+            if result.get("recoveryPending") or not result["ok"]:
+                if attempts > 1:
+                    wx.CallLater(1500, self.recover_driver, attempts - 1)
+                else:
+                    ui.message("Screen Share could not restore every audio device. Check your speakers or headphones in Windows Sound settings.")
+
+        self.request("recover-driver-setup", finished)
+
+    def confirm_driver(self, parent=None):
+        if self.transition or self.active:
+            ui.message("Stop sharing and wait for Screen Share to finish before setting up the driver.")
+            return
+        self.transition = True
+        try:
+            choice = gui.messageBox(
+                "Install the Voicemeeter Standard audio driver included in this add-on? "
+                "Windows will ask for administrator approval. Restart Windows when setup finishes. "
+                "The add-on saves your regular playback and microphone devices. "
+                "Voicemeeter is donationware from VB-Audio. Contributions are welcome at www.voicemeeter.com.",
+                "Set up Screen Share audio", wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, parent,
+            )
+        finally:
+            self.transition = False
+        if choice != wx.YES:
+            return
+        self.transition = True
+
+        def finished(result):
+            self.transition = False
+            if not result["ok"]:
+                ui.message(f"Driver setup: {result['error']}")
+            elif result.get("canceled"):
+                ui.message("Driver setup canceled.")
+            elif result.get("restartRequired"):
+                ui.message("Driver setup finished. Restart Windows before starting Screen Share.")
+            elif result.get("recoveryPending"):
+                ui.message("Reconnect your usual Windows audio device before starting Screen Share.")
+            else:
+                ui.message("The Voicemeeter audio driver is already installed.")
+
+        self.request("install-driver", finished)
+        ui.message("Starting VB-Audio setup. Listen for the Windows administrator approval prompt.")
 
     def receive(self, result):
         if not self.worker:
@@ -261,6 +320,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             self.transition = False
             if not result["ok"]:
                 ui.message(f"Screen Share: {result['error']}")
+            elif result.get("needsDriver"):
+                self.confirm_driver()
+            elif result.get("restartRequired"):
+                ui.message("Restart Windows to finish installing the included VB-Audio driver.")
+            elif result.get("recoveryPending"):
+                ui.message("Reconnect your usual Windows audio device before sharing.")
             elif starting:
                 label = dict(MODES)[selected["mode"]]
                 detail = " Press Alt V twice in Bloodwar to refresh its microphone." if result["app"] == "Bloodwar" else " Rejoin voice chat if needed."

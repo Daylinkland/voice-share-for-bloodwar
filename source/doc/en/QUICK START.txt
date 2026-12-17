@@ -2,11 +2,22 @@ I'M SCREEN SHARE FOR NVDA
 
 Install
 Extract your Windows ZIP. Open IM Screen Share.nvda-addon with NVDA
-running, accept the NVDA add-on prompt, then restart NVDA. It starts
-with sharing off. The Voicemeeter mixer runs in the background. Requires 64-bit Windows 10 22H2 or Windows 11, NVDA
-2025.3 or later, and a separately installed copy of Voicemeeter Standard.
-The add-on has no installer for Voicemeeter and adds no startup entries.
-Voicemeeter is donationware from VB-Audio, https://vb-audio.com/Voicemeeter/.
+running, accept the NVDA add-on prompt, then restart NVDA. Sharing starts
+off. Requires 64-bit Windows 10 22H2 or Windows 11 and NVDA 2025.3 or later.
+The Voicemeeter mixer stays in the background.
+
+The first time you press NVDA+9, the add-on offers to install the included
+Voicemeeter Standard driver if it is missing. No separate download is
+needed. Choose Yes, approve the Windows administrator prompt, and restart
+Windows when NVDA says setup is finished. The add-on checks your saved
+regular audio devices when NVDA starts after that restart. If the driver
+is already installed, skip this step. You can also start setup from
+NVDA Preferences, Settings, I'M Screen Share, Set up included VB-Audio driver.
+If audio is still silent, select your regular speakers or headphones under
+Windows Settings, System, Sound, Output.
+
+Voicemeeter Standard 1.1.3.4 comes from VB-Audio,
+https://www.voicemeeter.com/. It is donationware. Contributions are welcome.
 
 Share
 Open Bloodwar or another supported chat app. Join a voice call first.
